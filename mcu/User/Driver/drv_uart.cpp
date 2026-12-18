@@ -226,6 +226,9 @@ uint8_t Uart::StartDmaTx(const uint8_t *data, uint16_t len) const
     }
 
     DL_DMA_disableChannel(DMA, tx_dma_ch_);
+    // 显式指定地址方向: 源缓冲递增, UART TXDATA 固定; 不依赖 SysConfig 生成值
+    DL_DMA_setSrcIncrement(DMA, tx_dma_ch_, DL_DMA_ADDR_INCREMENT);
+    DL_DMA_setDestIncrement(DMA, tx_dma_ch_, DL_DMA_ADDR_UNCHANGED);
     DL_DMA_setSrcAddr(DMA, tx_dma_ch_, reinterpret_cast<uint32_t>(data));
     DL_DMA_setDestAddr(DMA, tx_dma_ch_, reinterpret_cast<uint32_t>(&huart_->TXDATA));
     DL_DMA_setTransferSize(DMA, tx_dma_ch_, len);
@@ -241,7 +244,7 @@ uint8_t Uart::StartDmaTx(const uint8_t *data, uint16_t len) const
 
 /**
  * @brief 配置 DMA 接收: UART RXDATA -> rx_buf_, 长度固定 UART_RX_BUF_SIZE
- * @note  帧结束由 RX 超时中断判定(见 OnRxTimeoutIrq)
+ * @note  数据由 PollDmaRx() 轮询取走; DMA 会把 FIFO 搬空, 不能依赖 RX 超时中断定帧
  */
 uint8_t Uart::StartDmaRx()
 {
@@ -251,21 +254,54 @@ uint8_t Uart::StartDmaRx()
     }
 
     DL_DMA_disableChannel(DMA, rx_dma_ch_);
+    // 显式指定地址方向: UART RXDATA 固定, 接收缓冲递增
+    DL_DMA_setSrcIncrement(DMA, rx_dma_ch_, DL_DMA_ADDR_UNCHANGED);
+    DL_DMA_setDestIncrement(DMA, rx_dma_ch_, DL_DMA_ADDR_INCREMENT);
     DL_DMA_setSrcAddr(DMA, rx_dma_ch_, reinterpret_cast<uint32_t>(&huart_->RXDATA));
     DL_DMA_setDestAddr(DMA, rx_dma_ch_, reinterpret_cast<uint32_t>(rx_buf_));
     DL_DMA_setTransferSize(DMA, rx_dma_ch_, UART_RX_BUF_SIZE);
     DL_DMA_clearInterruptStatus(DMA, ChannelMask(rx_dma_ch_));
-    // 关掉通道自身的 DMA 中断, 帧结束只看 UART 的 RX 超时, 避免逐字节进中断
+    // 关掉通道自身的 DMA 中断, 避免逐字节进中断
     DL_DMA_disableInterrupt(DMA, ChannelMask(rx_dma_ch_));
 
     DL_UART_enableDMAReceiveEvent(huart_, DL_UART_DMA_INTERRUPT_RX);
-    // 帧结束靠 RX 超时中断判定。Init/SetRxModePolling 可能关过它,
-    // 切换到 DMA 接收时必须重新打开, 否则收满数据也不会有回调。
-    DL_UART_enableInterrupt(huart_, DL_UART_INTERRUPT_RX_TIMEOUT_ERROR);
+    // DMA 会立即把 RX FIFO 搬空, RX 超时中断不会产生, 接收改由 PollDmaRx() 轮询
+    DL_UART_disableInterrupt(huart_,
+                             DL_UART_INTERRUPT_RX | DL_UART_INTERRUPT_RX_TIMEOUT_ERROR);
     DL_DMA_enableChannel(DMA, rx_dma_ch_);
 
     rx_index_ = 0;
     return kOk;
+}
+
+void Uart::PollDmaRx()
+{
+    if (rx_mode_ != Mode::DMA || rx_dma_ch_ == kNoChannel)
+    {
+        return;
+    }
+
+    if (GetDmaRxCount() == 0 && DL_UART_isRXFIFOEmpty(huart_))
+    {
+        return;
+    }
+
+    // 先停 DMA 再取数, 避免回调期间 DMA 继续往缓冲写
+    DL_DMA_disableChannel(DMA, rx_dma_ch_);
+    uint16_t len = GetDmaRxCount();
+
+    // 少量留在 FIFO 里的字节一并收走
+    while (!DL_UART_isRXFIFOEmpty(huart_) && len < UART_RX_BUF_SIZE)
+    {
+        rx_buf_[len++] = DL_UART_receiveData(huart_);
+    }
+
+    if (len > 0 && rx_callback_ != nullptr)
+    {
+        rx_callback_(rx_buf_, len);
+    }
+
+    StartDmaRx();
 }
 
 /**

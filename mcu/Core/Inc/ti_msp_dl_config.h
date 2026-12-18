@@ -89,7 +89,7 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define PWM_MOTOR_INST                                                     TIMA1
 #define PWM_MOTOR_INST_IRQHandler                               TIMA1_IRQHandler
 #define PWM_MOTOR_INST_INT_IRQN                                 (TIMA1_INT_IRQn)
-#define PWM_MOTOR_INST_CLK_FREQ                                          1000000
+#define PWM_MOTOR_INST_CLK_FREQ                                         10000000
 /* GPIO defines for channel 0 */
 #define GPIO_PWM_MOTOR_C0_PORT                                             GPIOA
 #define GPIO_PWM_MOTOR_C0_PIN                                     DL_GPIO_PIN_28
@@ -131,7 +131,7 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define PWM_MOTOR_B2_INST                                                  TIMG8
 #define PWM_MOTOR_B2_INST_IRQHandler                            TIMG8_IRQHandler
 #define PWM_MOTOR_B2_INST_INT_IRQN                              (TIMG8_INT_IRQn)
-#define PWM_MOTOR_B2_INST_CLK_FREQ                                       1000000
+#define PWM_MOTOR_B2_INST_CLK_FREQ                                      10000000
 /* GPIO defines for channel 0 */
 #define GPIO_PWM_MOTOR_B2_C0_PORT                                          GPIOA
 #define GPIO_PWM_MOTOR_B2_C0_PIN                                  DL_GPIO_PIN_23
@@ -210,9 +210,9 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define GPIO_UART_BLE_IOMUX_TX                                   (IOMUX_PINCM23)
 #define GPIO_UART_BLE_IOMUX_RX_FUNC                    IOMUX_PINCM24_PF_UART1_RX
 #define GPIO_UART_BLE_IOMUX_TX_FUNC                    IOMUX_PINCM23_PF_UART1_TX
-#define UART_BLE_BAUD_RATE                                              (115200)
-#define UART_BLE_IBRD_40_MHZ_115200_BAUD                                    (21)
-#define UART_BLE_FBRD_40_MHZ_115200_BAUD                                    (45)
+#define UART_BLE_BAUD_RATE                                              (420000)
+#define UART_BLE_IBRD_40_MHZ_420000_BAUD                                     (5)
+#define UART_BLE_FBRD_40_MHZ_420000_BAUD                                    (61)
 
 
 
@@ -255,6 +255,12 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 
 
 
+/* Defines for DMA_CH2 */
+#define DMA_CH2_CHAN_ID                                                      (2)
+#define UART3_INST_DMA_TRIGGER_0                             (DMA_UART3_RX_TRIG)
+/* Defines for DMA_CH3 */
+#define DMA_CH3_CHAN_ID                                                      (3)
+#define UART3_INST_DMA_TRIGGER_1                             (DMA_UART3_TX_TRIG)
 /* Defines for DMA_CH0 */
 #define DMA_CH0_CHAN_ID                                                      (0)
 #define UART_BLE_INST_DMA_TRIGGER_0                          (DMA_UART1_RX_TRIG)

@@ -426,17 +426,17 @@ SYSCONFIG_WEAK void SYSCFG_DL_SYSCTL_init(void)
 /*
  * Timer clock configuration to be sourced by  / 8 (10000000 Hz)
  * timerClkFreq = (timerClkSrc / (timerClkDivRatio * (timerClkPrescale + 1)))
- *   1000000 Hz = 10000000 Hz / (8 * (9 + 1))
+ *   10000000 Hz = 10000000 Hz / (8 * (0 + 1))
  */
 static const DL_TimerA_ClockConfig gPWM_MOTORClockConfig = {
     .clockSel = DL_TIMER_CLOCK_BUSCLK,
     .divideRatio = DL_TIMER_CLOCK_DIVIDE_8,
-    .prescale = 9U
+    .prescale = 0U
 };
 
 static const DL_TimerA_PWMConfig gPWM_MOTORConfig = {
     .pwmMode = DL_TIMER_PWM_MODE_EDGE_ALIGN,
-    .period = 1000,
+    .period = 500,
     .isTimerWithFourCC = false,
     .startTimer = DL_TIMER_START,
 };
@@ -457,14 +457,14 @@ SYSCONFIG_WEAK void SYSCFG_DL_PWM_MOTOR_init(void) {
 		DL_TIMERA_CAPTURE_COMPARE_0_INDEX);
 
     DL_TimerA_setCaptCompUpdateMethod(PWM_MOTOR_INST, DL_TIMER_CC_UPDATE_METHOD_IMMEDIATE, DL_TIMERA_CAPTURE_COMPARE_0_INDEX);
-    DL_TimerA_setCaptureCompareValue(PWM_MOTOR_INST, 1000, DL_TIMER_CC_0_INDEX);
+    DL_TimerA_setCaptureCompareValue(PWM_MOTOR_INST, 500, DL_TIMER_CC_0_INDEX);
 
     DL_TimerA_setCaptureCompareOutCtl(PWM_MOTOR_INST, DL_TIMER_CC_OCTL_INIT_VAL_LOW,
 		DL_TIMER_CC_OCTL_INV_OUT_DISABLED, DL_TIMER_CC_OCTL_SRC_FUNCVAL,
 		DL_TIMERA_CAPTURE_COMPARE_1_INDEX);
 
     DL_TimerA_setCaptCompUpdateMethod(PWM_MOTOR_INST, DL_TIMER_CC_UPDATE_METHOD_IMMEDIATE, DL_TIMERA_CAPTURE_COMPARE_1_INDEX);
-    DL_TimerA_setCaptureCompareValue(PWM_MOTOR_INST, 1000, DL_TIMER_CC_1_INDEX);
+    DL_TimerA_setCaptureCompareValue(PWM_MOTOR_INST, 500, DL_TIMER_CC_1_INDEX);
 
     DL_TimerA_enableClock(PWM_MOTOR_INST);
 
@@ -533,7 +533,7 @@ static const DL_TimerG_ClockConfig gPWM_MOTOR_B1ClockConfig = {
 
 static const DL_TimerG_PWMConfig gPWM_MOTOR_B1Config = {
     .pwmMode = DL_TIMER_PWM_MODE_EDGE_ALIGN,
-    .period = 10000,
+    .period = 500,
     .isTimerWithFourCC = false,
     .startTimer = DL_TIMER_START,
 };
@@ -554,7 +554,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_PWM_MOTOR_B1_init(void) {
 		DL_TIMERG_CAPTURE_COMPARE_1_INDEX);
 
     DL_TimerG_setCaptCompUpdateMethod(PWM_MOTOR_B1_INST, DL_TIMER_CC_UPDATE_METHOD_IMMEDIATE, DL_TIMERG_CAPTURE_COMPARE_1_INDEX);
-    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_B1_INST, 10000, DL_TIMER_CC_1_INDEX);
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_B1_INST, 500, DL_TIMER_CC_1_INDEX);
 
     DL_TimerG_enableClock(PWM_MOTOR_B1_INST);
 
@@ -565,19 +565,19 @@ SYSCONFIG_WEAK void SYSCFG_DL_PWM_MOTOR_B1_init(void) {
 
 }
 /*
- * Timer clock configuration to be sourced by  / 8 (5000000 Hz)
+ * Timer clock configuration to be sourced by  / 4 (10000000 Hz)
  * timerClkFreq = (timerClkSrc / (timerClkDivRatio * (timerClkPrescale + 1)))
- *   1000000 Hz = 5000000 Hz / (8 * (4 + 1))
+ *   10000000 Hz = 10000000 Hz / (4 * (0 + 1))
  */
 static const DL_TimerG_ClockConfig gPWM_MOTOR_B2ClockConfig = {
     .clockSel = DL_TIMER_CLOCK_BUSCLK,
-    .divideRatio = DL_TIMER_CLOCK_DIVIDE_8,
-    .prescale = 4U
+    .divideRatio = DL_TIMER_CLOCK_DIVIDE_4,
+    .prescale = 0U
 };
 
 static const DL_TimerG_PWMConfig gPWM_MOTOR_B2Config = {
     .pwmMode = DL_TIMER_PWM_MODE_EDGE_ALIGN,
-    .period = 1000,
+    .period = 500,
     .isTimerWithFourCC = false,
     .startTimer = DL_TIMER_START,
 };
@@ -598,7 +598,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_PWM_MOTOR_B2_init(void) {
 		DL_TIMERG_CAPTURE_COMPARE_0_INDEX);
 
     DL_TimerG_setCaptCompUpdateMethod(PWM_MOTOR_B2_INST, DL_TIMER_CC_UPDATE_METHOD_IMMEDIATE, DL_TIMERG_CAPTURE_COMPARE_0_INDEX);
-    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_B2_INST, 1000, DL_TIMER_CC_0_INDEX);
+    DL_TimerG_setCaptureCompareValue(PWM_MOTOR_B2_INST, 500, DL_TIMER_CC_0_INDEX);
 
     DL_TimerG_enableClock(PWM_MOTOR_B2_INST);
 
@@ -715,9 +715,14 @@ SYSCONFIG_WEAK void SYSCFG_DL_UART3_init(void)
 
     /* Configure Interrupts */
     DL_UART_Main_enableInterrupt(UART3_INST,
-                                 DL_UART_MAIN_INTERRUPT_RX |
+                                 DL_UART_MAIN_INTERRUPT_DMA_DONE_RX |
+                                 DL_UART_MAIN_INTERRUPT_DMA_DONE_TX |
                                  DL_UART_MAIN_INTERRUPT_RX_TIMEOUT_ERROR);
 
+    /* Configure DMA Receive Event */
+    DL_UART_Main_enableDMAReceiveEvent(UART3_INST, DL_UART_DMA_INTERRUPT_RX);
+    /* Configure DMA Transmit Event */
+    DL_UART_Main_enableDMATransmitEvent(UART3_INST);
     /* Configure FIFOs */
     DL_UART_Main_enableFIFOs(UART3_INST);
     DL_UART_Main_setRXFIFOThreshold(UART3_INST, DL_UART_RX_FIFO_LEVEL_ONE_ENTRY);
@@ -790,11 +795,11 @@ SYSCONFIG_WEAK void SYSCFG_DL_UART_BLE_init(void)
     DL_UART_Main_init(UART_BLE_INST, (DL_UART_Main_Config *) &gUART_BLEConfig);
     /*
      * Configure baud rate by setting oversampling and baud rate divisors.
-     *  Target baud rate: 115200
-     *  Actual baud rate: 115190.78
+     *  Target baud rate: 420000
+     *  Actual baud rate: 419947.51
      */
     DL_UART_Main_setOversampling(UART_BLE_INST, DL_UART_OVERSAMPLING_RATE_16X);
-    DL_UART_Main_setBaudRateDivisor(UART_BLE_INST, UART_BLE_IBRD_40_MHZ_115200_BAUD, UART_BLE_FBRD_40_MHZ_115200_BAUD);
+    DL_UART_Main_setBaudRateDivisor(UART_BLE_INST, UART_BLE_IBRD_40_MHZ_420000_BAUD, UART_BLE_FBRD_40_MHZ_420000_BAUD);
 
 
     /* Configure Interrupts */
@@ -865,6 +870,40 @@ SYSCONFIG_WEAK void SYSCFG_DL_ADC_PWR_init(void)
     DL_ADC12_enableConversions(ADC_PWR_INST);
 }
 
+static const DL_DMA_Config gDMA_CH2Config = {
+    .transferMode   = DL_DMA_FULL_CH_REPEAT_SINGLE_TRANSFER_MODE,
+    .extendedMode   = DL_DMA_NORMAL_MODE,
+    .destIncrement  = DL_DMA_ADDR_INCREMENT,
+    .srcIncrement   = DL_DMA_ADDR_UNCHANGED,
+    .destWidth      = DL_DMA_WIDTH_BYTE,
+    .srcWidth       = DL_DMA_WIDTH_BYTE,
+    .trigger        = UART3_INST_DMA_TRIGGER_0,
+    .triggerType    = DL_DMA_TRIGGER_TYPE_EXTERNAL,
+};
+
+SYSCONFIG_WEAK void SYSCFG_DL_DMA_CH2_init(void)
+{
+    DL_DMA_clearInterruptStatus(DMA, DL_DMA_INTERRUPT_CHANNEL2);
+    DL_DMA_enableInterrupt(DMA, DL_DMA_INTERRUPT_CHANNEL2);
+    DL_DMA_setTransferSize(DMA, DMA_CH2_CHAN_ID, 1);
+    DL_DMA_initChannel(DMA, DMA_CH2_CHAN_ID , (DL_DMA_Config *) &gDMA_CH2Config);
+}
+static const DL_DMA_Config gDMA_CH3Config = {
+    .transferMode   = DL_DMA_SINGLE_TRANSFER_MODE,
+    .extendedMode   = DL_DMA_NORMAL_MODE,
+    .destIncrement  = DL_DMA_ADDR_UNCHANGED,
+    .srcIncrement   = DL_DMA_ADDR_INCREMENT,
+    .destWidth      = DL_DMA_WIDTH_BYTE,
+    .srcWidth       = DL_DMA_WIDTH_BYTE,
+    .trigger        = UART3_INST_DMA_TRIGGER_1,
+    .triggerType    = DL_DMA_TRIGGER_TYPE_EXTERNAL,
+};
+
+SYSCONFIG_WEAK void SYSCFG_DL_DMA_CH3_init(void)
+{
+    DL_DMA_setTransferSize(DMA, DMA_CH3_CHAN_ID, 1);
+    DL_DMA_initChannel(DMA, DMA_CH3_CHAN_ID , (DL_DMA_Config *) &gDMA_CH3Config);
+}
 static const DL_DMA_Config gDMA_CH0Config = {
     .transferMode   = DL_DMA_FULL_CH_REPEAT_SINGLE_TRANSFER_MODE,
     .extendedMode   = DL_DMA_NORMAL_MODE,
@@ -900,6 +939,8 @@ SYSCONFIG_WEAK void SYSCFG_DL_DMA_CH1_init(void)
     DL_DMA_initChannel(DMA, DMA_CH1_CHAN_ID , (DL_DMA_Config *) &gDMA_CH1Config);
 }
 SYSCONFIG_WEAK void SYSCFG_DL_DMA_init(void){
+    SYSCFG_DL_DMA_CH2_init();
+    SYSCFG_DL_DMA_CH3_init();
     SYSCFG_DL_DMA_CH0_init();
     SYSCFG_DL_DMA_CH1_init();
 }

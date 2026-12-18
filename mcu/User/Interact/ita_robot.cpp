@@ -206,6 +206,9 @@ void Robot::TaskLoop()
     // 阻塞读取 IMU, 8 MHz 下 15 字节约 15 us
     imu_.Read();
 
+    // 轮询 UART3 DMA 已接收的数据
+    minipc_.TaskLoop();
+
     // 取最新一帧缓存供定时中断上报, 关中断避免结构体拷贝被中断打断
     dev::ICM42670::Data sample{};
     if (imu_.GetData(sample))

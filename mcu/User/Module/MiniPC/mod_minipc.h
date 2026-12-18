@@ -24,8 +24,11 @@ public:
     Minipc() = delete;
     Minipc &operator=(const Minipc &) = delete;
 
-    // 启动中断接收; 必须在 BSP 初始化完成后调用
+    // 启动 DMA 接收; 必须在 BSP 初始化完成后调用
     void Init();
+
+    // 主循环轮询 DMA 已接收数据, 由 Task 每轮调用
+    void TaskLoop();
 
     // 最近一次成功解析的控制指令, 未收到过时为全 0
     // linear_velocity: mm/s, angular_velocity: mrad/s
@@ -61,7 +64,7 @@ private:
 
     static Minipc *instance_;
     drv::Uart &uart_;
-    static constexpr float kAliveTimeoutS = 0.5f;  // 500 ms 无新命令判定离线
+    static constexpr float kAliveTimeoutS = 0.1f;  // 500 ms 无新命令判定离线
 
     proto::StreamParser parser_{};
     proto::ControlCommand command_{};

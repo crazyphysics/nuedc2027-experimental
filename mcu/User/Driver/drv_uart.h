@@ -77,6 +77,10 @@ public:
     void SetRxModePolling();
     uint8_t SetRxModeDma();
     uint8_t SetRxModeInterrupt(uint16_t bytes);
+
+    // DMA 接收轮询: 取走 DMA 已搬运的字节并回调, 然后重新挂起接收
+    // 由主循环周期调用; 非 DMA 模式无动作
+    void PollDmaRx();
     void SetRxCallback(RxCallback rx_callback) { rx_callback_ = rx_callback; }
 
     /**

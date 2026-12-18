@@ -30,8 +30,15 @@ void Minipc::Init()
     online_ = false;
 
     uart_.SetRxCallback(OnUartRx);
-    uart_.Init(drv::Uart::Mode::Interrupt, drv::Uart::Mode::Interrupt);
-    uart_.SetRxModeInterrupt(1);
+    // UART3 收发均走 DMA: CH3 发送, CH2 接收, 由 SysConfig 固定分配
+    uart_.SetDmaChannels(DMA_CH3_CHAN_ID, DMA_CH2_CHAN_ID);
+    uart_.Init(drv::Uart::Mode::DMA, drv::Uart::Mode::DMA);
+    uart_.SetRxModeDma();
+}
+
+void Minipc::TaskLoop()
+{
+    uart_.PollDmaRx();
 }
 
 void Minipc::OnUartRx(uint8_t *data, uint16_t length)

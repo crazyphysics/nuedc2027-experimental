@@ -55,9 +55,25 @@ public:
      */
     ssize_t Read(uint8_t* buffer, size_t capacity);
 
+    /**
+     * @brief 发送全部字节, 内部处理非阻塞写与短写
+     * @param data   待发送数据
+     * @param length 字节数
+     * @return 全部发送成功返回 true; 失败返回 false, 原因见 LastError()
+     */
+    bool Write(const uint8_t* data, size_t length);
+
+    /**
+     * @brief 查询最近一次 Open/Read 失败时的 errno
+     * @return errno 值; 未失败过返回 0
+     */
+    int LastError() const;
+
 private:
     // 串口文件描述符, -1 表示未打开
     int fd_ = -1;
+    // 最近一次 Open/Read 失败时的 errno
+    int last_errno_ = 0;
 };
 
 } // namespace mcu_serial_bridge

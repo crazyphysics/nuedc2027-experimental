@@ -1,8 +1,8 @@
 # mcu_serial_bridge 节点参数配置
 mcu_serial_bridge:
   ros__parameters:
-    # 下位机串口设备路径; 字段缺失、为空或设备不存在时回退使用 /dev/ttyUSB0
-    port: /dev/ttyUSB0
+    # 下位机串口设备路径; 找不到设备时持续重试该设备, 不回退其他串口
+    # port: /dev/ttyUSB1
     # 串口波特率
     baud_rate: 115200
     # 在线超时时间 (ms): 超过该时间未收到有效上行帧判定下位机离线

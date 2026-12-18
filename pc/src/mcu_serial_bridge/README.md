@@ -9,11 +9,12 @@
 - 解析协议上行帧 `MotionSensing` (0x02) 与 `OperatingStatus` (0x03)，原始整数换算为国际单位制（`×1e-3`）。
 - 在线（`timeout_ms` 内收到有效上行帧）时以 `publish_rate_hz`（默认 100 Hz）发布 `/mcu_state`。
 - 离线时以 `offline_publish_rate_hz`（默认 1 Hz）发布 `online=false`、其余字段清零的消息。
-- 串口打开失败或读取报错后每 1 秒重试；配置的 `port` 缺失或打不开时回退 `/dev/ttyUSB0`。
+- 串口打开失败或读取报错后每 1 秒重试同一配置设备，不回退到其他串口。
+- 订阅 `/cmd_vel`（`geometry_msgs/Twist`），取 `linear.x`（vx）与 `angular.z`（偏航角速度），换算为协议 `ControlCommand`（×1000 四舍五入、限幅 int16）后串口下发。
 
 ## 依赖
 
-- ROS 2 Humble（`rclcpp`、`launch`、`launch_ros`）
+- ROS 2 Humble（`rclcpp`、`launch`、`launch_ros`、`geometry_msgs`）
 - `mcu_msgs`
 - `/home/lyh/nuedc/shared/Protocol` 头文件（header-only，CMake 按相对路径 `../../../shared/Protocol` 引用）
 
@@ -45,7 +46,7 @@ ros2 run mcu_serial_bridge mcu_serial_bridge_node --ros-args \
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `port` | `/dev/ttyUSB0` | 串口设备路径；字段缺失、为空或设备打不开时回退 `/dev/ttyUSB0` |
+| `port` | `/dev/ttyUSB0` | 串口设备路径；找不到设备时持续重试该设备，不回退其他串口 |
 | `baud_rate` | `115200` | 波特率 |
 | `timeout_ms` | `100` | 在线超时时间（ms），超时无有效上行帧判定离线 |
 | `publish_rate_hz` | `100.0` | 在线时 `/mcu_state` 发布频率（Hz） |
@@ -53,9 +54,10 @@ ros2 run mcu_serial_bridge mcu_serial_bridge_node --ros-args \
 
 ## 话题
 
-| 话题 | 类型 | 说明 |
-|---|---|---|
-| `/mcu_state` | `mcu_msgs/msg/McuState` | 下位机总状态，见 `mcu_msgs/README.md` |
+| 话题 | 类型 | 方向 | 说明 |
+|---|---|---|---|
+| `/mcu_state` | `mcu_msgs/msg/McuState` | 发布 | 下位机总状态，见 `mcu_msgs/README.md` |
+| `/cmd_vel` | `geometry_msgs/msg/Twist` | 订阅 | `linear.x` (m/s) → 线速度，`angular.z` (rad/s) → 偏航角速度，组 `ControlCommand` 帧下发 |
 
 ## 目录结构
 
@@ -81,4 +83,4 @@ mcu_serial_bridge/
 - **找不到设备**：每 1 秒重试打开并打节流 WARN，话题 1 Hz 发布 `online=false` 全零消息。
 - **中途拔出**：读错误时关闭串口并进入重连；最迟 `timeout_ms` 后判离线并打 WARN，1 Hz 发布离线消息。
 - **协议不匹配 / 波特率错误**：坏帧被 `StreamParser` 丢弃并重同步，非 0x02/0x03 帧直接忽略；表现为一直或超时后离线。
-- **未实现下行**：协议下行帧（`ControlCommand`、`LedTest` 等）当前未处理。
+- **未实现下行帧**：除 `/cmd_vel` → `ControlCommand` (0x01) 外，`LedTest`、`QueryRequest`、`ParamSetter` 等下行帧当前未处理。

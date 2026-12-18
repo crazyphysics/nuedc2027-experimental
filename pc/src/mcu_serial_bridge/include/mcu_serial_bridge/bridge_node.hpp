@@ -11,6 +11,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include "geometry_msgs/msg/twist.hpp"
 #include "mcu_msgs/msg/mcu_state.hpp"
 #include "mcu_serial_bridge/serial_port.hpp"
 #include "protocol.h"
@@ -55,6 +56,12 @@ private:
     mcu_msgs::msg::McuState BuildMessage(bool online) const;
 
     /**
+     * @brief /cmd_vel 回调: 将 vx 与偏航角速度换算为 ControlCommand 并串口下发
+     * @param msg 速度指令 (linear.x: m/s, angular.z: rad/s)
+     */
+    void OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg);
+
+    /**
      * @brief 清零运动与状态缓存
      */
     void ClearCache();
@@ -72,6 +79,8 @@ private:
 
     // 总状态话题发布者
     rclcpp::Publisher<mcu_msgs::msg::McuState>::SharedPtr publisher_;
+    // 速度指令话题订阅者
+    rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
     // 驱动串口读写的定时器
     rclcpp::TimerBase::SharedPtr timer_;
 

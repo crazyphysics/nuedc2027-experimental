@@ -4,7 +4,11 @@
  */
 #include "mcu_serial_bridge/bridge_node.hpp"
 
+#include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <cmath>
+#include <cstring>
 
 namespace mcu_serial_bridge
 {
@@ -40,6 +44,13 @@ BridgeNode::BridgeNode()
     publisher_ = create_publisher<mcu_msgs::msg::McuState>(
         "mcu_state", rclcpp::QoS(10));
 
+    cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+        "cmd_vel", rclcpp::QoS(10),
+        [this](const geometry_msgs::msg::Twist::SharedPtr msg)
+        {
+            OnCmdVel(msg);
+        });
+
     if (publish_rate_hz <= 0.0)
     {
         RCLCPP_ERROR(get_logger(), "publish_rate_hz 必须大于 0, 回退为 100 Hz");
@@ -69,36 +80,24 @@ void BridgeNode::OnTimer()
             has_open_attempt_ = true;
             last_open_attempt_ = now;
 
-            // 配置缺失/为空时直接使用默认串口, 否则先尝试配置串口
-            std::string opened_port = kDefaultPort;
-            bool opened = false;
-            if (!port_name_.empty() && port_name_ != kDefaultPort)
-            {
-                opened_port = port_name_;
-                opened = serial_.Open(port_name_, baud_rate_);
-                if (!opened)
-                {
-                    RCLCPP_WARN(get_logger(),
-                                "打开串口 %s 失败, 回退到 %s",
-                                port_name_.c_str(), kDefaultPort);
-                    opened_port = kDefaultPort;
-                }
-            }
-            if (!opened)
-            {
-                opened = serial_.Open(opened_port, baud_rate_);
-            }
-
-            if (opened)
+            // 始终使用配置的串口设备, 不回退到其他设备
+            if (serial_.Open(port_name_, baud_rate_))
             {
                 parser_ = proto::StreamParser();
-                RCLCPP_INFO(get_logger(), "已打开串口 %s", opened_port.c_str());
+                RCLCPP_INFO(get_logger(), "已打开串口 %s", port_name_.c_str());
+            }
+            else if (serial_.LastError() == ENOENT)
+            {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+                                     "找不到串口设备 %s, 稍后重试",
+                                     port_name_.c_str());
             }
             else
             {
                 RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
-                                     "打开串口 %s 失败, 稍后重试",
-                                     opened_port.c_str());
+                                     "打开串口 %s 失败: %s, 稍后重试",
+                                     port_name_.c_str(),
+                                     std::strerror(serial_.LastError()));
             }
         }
     }
@@ -111,8 +110,9 @@ void BridgeNode::OnTimer()
             const ssize_t n = serial_.Read(read_buffer_, sizeof(read_buffer_));
             if (n < 0)
             {
-                RCLCPP_WARN(get_logger(), "读取串口 %s 失败, 关闭并重连",
-                            port_name_.c_str());
+                RCLCPP_WARN(get_logger(), "读取串口 %s 失败: %s, 关闭并重连",
+                            port_name_.c_str(),
+                            std::strerror(serial_.LastError()));
                 serial_.Close();
                 break;
             }
@@ -135,6 +135,11 @@ void BridgeNode::OnTimer()
 
     if (online)
     {
+        // 离线 → 在线切换时提示恢复
+        if (!online_)
+        {
+            RCLCPP_INFO(get_logger(), "下位机上线: 已收到合法上行帧");
+        }
         online_ = true;
         has_offline_published_ = false;
         publisher_->publish(BuildMessage(true));
@@ -147,7 +152,7 @@ void BridgeNode::OnTimer()
             online_ = false;
             ClearCache();
             RCLCPP_WARN(get_logger(),
-                        "下位机离线: %.0f ms 内未收到有效上行帧",
+                        "下位机离线: 超过 %.0f ms 未收到合法上行帧",
                         static_cast<double>(online_timeout_.count()));
         }
         if (!has_offline_published_ ||
@@ -214,6 +219,41 @@ void BridgeNode::OnFrame(uint8_t type, const uint8_t* payload, uint8_t length)
     default:
         // 其他帧类型当前不处理
         break;
+    }
+}
+
+void BridgeNode::OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg)
+{
+    if (!serial_.IsOpen())
+    {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                             "/cmd_vel 丢弃: 串口未打开");
+        return;
+    }
+
+    // 国际单位制 → 协议原始单位 (1 LSB = 1 mm/s 或 1 mrad/s), 四舍五入并限幅到 int16
+    const double linear_raw = std::round(msg->linear.x / kScaleSi);
+    const double angular_raw = std::round(msg->angular.z / kScaleSi);
+    proto::ControlCommand cmd{};
+    cmd.linear_velocity = static_cast<int16_t>(
+        std::clamp(linear_raw, -32768.0, 32767.0));
+    cmd.angular_velocity = static_cast<int16_t>(
+        std::clamp(angular_raw, -32768.0, 32767.0));
+
+    uint8_t wire[proto::kMaxWireSize];
+    const size_t n = proto::SerializeFrame(
+        proto::FrameType::kControlCommand, cmd, wire, sizeof(wire));
+    if (n == 0)
+    {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                             "/cmd_vel 组帧失败");
+        return;
+    }
+    if (!serial_.Write(wire, n))
+    {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                             "发送 /cmd_vel 失败: %s",
+                             std::strerror(serial_.LastError()));
     }
 }
 

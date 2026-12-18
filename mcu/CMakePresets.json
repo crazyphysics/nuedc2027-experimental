@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "tiarmclang",
+      "displayName": "TI Arm Clang (tiarmclang + Ninja)",
+      "description": "MSPM0G3507 / tiarmclang 5.1.1.LTS, 产物 ELF32 ARM",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": {
+          "type": "FILEPATH",
+          "value": "${sourceDir}/cmake/tiarmclang-toolchain.cmake"
+        }
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "tiarmclang",
+      "configurePreset": "tiarmclang"
+    }
+  ]
+}

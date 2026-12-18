@@ -1,0 +1,238 @@
+/**
+ * @file bridge_node.cpp
+ * @brief 下位机串口桥接节点实现
+ */
+#include "mcu_serial_bridge/bridge_node.hpp"
+
+#include <chrono>
+
+namespace mcu_serial_bridge
+{
+
+namespace
+{
+
+// 协议原始整数单位 → 国际单位制 (mm/s → m/s, mm/s^2 → m/s^2, mrad/s → rad/s)
+constexpr double kScaleSi = 1e-3;
+
+// 串口打开失败后的重试间隔
+constexpr std::chrono::milliseconds kOpenRetryPeriod{1000};
+
+// 默认串口设备路径: 配置缺失或配置设备不存在时回退使用
+constexpr const char* kDefaultPort = "/dev/ttyUSB0";
+
+} // namespace
+
+BridgeNode::BridgeNode()
+: rclcpp::Node("mcu_serial_bridge")
+{
+    port_name_ = declare_parameter<std::string>("port", kDefaultPort);
+    baud_rate_ = declare_parameter<int>("baud_rate", 115200);
+    online_timeout_ =
+        std::chrono::milliseconds(declare_parameter<int>("timeout_ms", 100));
+    const double publish_rate_hz =
+        declare_parameter<double>("publish_rate_hz", 100.0);
+    const double offline_publish_rate_hz =
+        declare_parameter<double>("offline_publish_rate_hz", 1.0);
+    offline_publish_period_ = std::chrono::milliseconds(
+        static_cast<int>(1000.0 / offline_publish_rate_hz));
+
+    publisher_ = create_publisher<mcu_msgs::msg::McuState>(
+        "mcu_state", rclcpp::QoS(10));
+
+    if (publish_rate_hz <= 0.0)
+    {
+        RCLCPP_ERROR(get_logger(), "publish_rate_hz 必须大于 0, 回退为 100 Hz");
+        timer_ = create_wall_timer(std::chrono::milliseconds(10),
+                                   [this]() { OnTimer(); });
+    }
+    else
+    {
+        const auto period = std::chrono::nanoseconds(
+            static_cast<int64_t>(1e9 / publish_rate_hz));
+        timer_ = create_wall_timer(period, [this]() { OnTimer(); });
+    }
+
+    RCLCPP_INFO(get_logger(), "串口桥接节点已启动: port=%s baud_rate=%d",
+                port_name_.c_str(), baud_rate_);
+}
+
+void BridgeNode::OnTimer()
+{
+    const auto now = std::chrono::steady_clock::now();
+
+    // 串口未打开时按重试间隔尝试打开
+    if (!serial_.IsOpen())
+    {
+        if (!has_open_attempt_ || now - last_open_attempt_ >= kOpenRetryPeriod)
+        {
+            has_open_attempt_ = true;
+            last_open_attempt_ = now;
+
+            // 配置缺失/为空时直接使用默认串口, 否则先尝试配置串口
+            std::string opened_port = kDefaultPort;
+            bool opened = false;
+            if (!port_name_.empty() && port_name_ != kDefaultPort)
+            {
+                opened_port = port_name_;
+                opened = serial_.Open(port_name_, baud_rate_);
+                if (!opened)
+                {
+                    RCLCPP_WARN(get_logger(),
+                                "打开串口 %s 失败, 回退到 %s",
+                                port_name_.c_str(), kDefaultPort);
+                    opened_port = kDefaultPort;
+                }
+            }
+            if (!opened)
+            {
+                opened = serial_.Open(opened_port, baud_rate_);
+            }
+
+            if (opened)
+            {
+                parser_ = proto::StreamParser();
+                RCLCPP_INFO(get_logger(), "已打开串口 %s", opened_port.c_str());
+            }
+            else
+            {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+                                     "打开串口 %s 失败, 稍后重试",
+                                     opened_port.c_str());
+            }
+        }
+    }
+
+    // 读取串口数据并解析所有可用帧
+    if (serial_.IsOpen())
+    {
+        while (true)
+        {
+            const ssize_t n = serial_.Read(read_buffer_, sizeof(read_buffer_));
+            if (n < 0)
+            {
+                RCLCPP_WARN(get_logger(), "读取串口 %s 失败, 关闭并重连",
+                            port_name_.c_str());
+                serial_.Close();
+                break;
+            }
+            if (n == 0)
+            {
+                break;
+            }
+            parser_.Feed(
+                read_buffer_, static_cast<size_t>(n),
+                [this](uint8_t type, const uint8_t* payload, uint8_t length)
+                {
+                    OnFrame(type, payload, length);
+                });
+        }
+    }
+
+    // 在超时时间内收到过有效上行帧则判定为在线
+    const bool online =
+        has_frame_ && (now - last_frame_time_ <= online_timeout_);
+
+    if (online)
+    {
+        online_ = true;
+        has_offline_published_ = false;
+        publisher_->publish(BuildMessage(true));
+    }
+    else
+    {
+        // 刚离开在线状态时清零缓存, 避免残留旧数据
+        if (online_)
+        {
+            online_ = false;
+            ClearCache();
+            RCLCPP_WARN(get_logger(),
+                        "下位机离线: %.0f ms 内未收到有效上行帧",
+                        static_cast<double>(online_timeout_.count()));
+        }
+        if (!has_offline_published_ ||
+            now - last_offline_publish_ >= offline_publish_period_)
+        {
+            last_offline_publish_ = now;
+            has_offline_published_ = true;
+            publisher_->publish(BuildMessage(false));
+        }
+    }
+}
+
+void BridgeNode::OnFrame(uint8_t type, const uint8_t* payload, uint8_t length)
+{
+    switch (static_cast<proto::FrameType>(type))
+    {
+    case proto::FrameType::kMotionSensing:
+    {
+        proto::MotionSensing raw{};
+        if (!proto::DeserializePayload(payload, length, &raw))
+        {
+            return;
+        }
+        motion_cache_.encoder_left_velocity =
+            static_cast<double>(raw.encoder_left_velocity) * kScaleSi;
+        motion_cache_.encoder_right_velocity =
+            static_cast<double>(raw.encoder_right_velocity) * kScaleSi;
+        motion_cache_.imu_accel_x =
+            static_cast<double>(raw.imu_accel_x) * kScaleSi;
+        motion_cache_.imu_accel_y =
+            static_cast<double>(raw.imu_accel_y) * kScaleSi;
+        motion_cache_.imu_accel_z =
+            static_cast<double>(raw.imu_accel_z) * kScaleSi;
+        motion_cache_.imu_gyro_x =
+            static_cast<double>(raw.imu_gyro_x) * kScaleSi;
+        motion_cache_.imu_gyro_y =
+            static_cast<double>(raw.imu_gyro_y) * kScaleSi;
+        motion_cache_.imu_gyro_z =
+            static_cast<double>(raw.imu_gyro_z) * kScaleSi;
+        last_frame_time_ = std::chrono::steady_clock::now();
+        has_frame_ = true;
+        break;
+    }
+    case proto::FrameType::kOperatingStatus:
+    {
+        proto::OperatingStatus raw{};
+        if (!proto::DeserializePayload(payload, length, &raw))
+        {
+            return;
+        }
+        status_cache_.battery_level =
+            static_cast<double>(raw.battery_level);
+        status_cache_.track_status = raw.track_status;
+        status_cache_.periph_status = raw.periph_status;
+        status_cache_.running_status = raw.running_status;
+        status_cache_.target_linear_velocity =
+            static_cast<double>(raw.target_linear_velocity) * kScaleSi;
+        status_cache_.target_angular_velocity =
+            static_cast<double>(raw.target_angular_velocity) * kScaleSi;
+        last_frame_time_ = std::chrono::steady_clock::now();
+        has_frame_ = true;
+        break;
+    }
+    default:
+        // 其他帧类型当前不处理
+        break;
+    }
+}
+
+mcu_msgs::msg::McuState BridgeNode::BuildMessage(bool online) const
+{
+    mcu_msgs::msg::McuState msg{};
+    msg.online = online;
+    if (online)
+    {
+        msg.motion = motion_cache_;
+        msg.status = status_cache_;
+    }
+    return msg;
+}
+
+void BridgeNode::ClearCache()
+{
+    motion_cache_ = mcu_msgs::msg::MotionSensing{};
+    status_cache_ = mcu_msgs::msg::OperatingStatus{};
+}
+
+} // namespace mcu_serial_bridge

@@ -12,6 +12,7 @@
 #include "alg_pid.h"
 #include "dev_motor.h"
 #include "dev_qei.h"
+#include "mod_speed_filter.h"
 
 namespace mod
 {
@@ -39,29 +40,39 @@ public:
 
     struct Limit
     {
-        float max_linear_velocity = 2.0f;
-        float max_angular_velocity = 5.0f;
+        float max_linear_velocity = 0.6f;
+        float max_angular_velocity = 3.0f;
+    };
+
+    // 底盘模式
+    enum class Mode
+    {
+        kNormal = 0,
+        kDebug,
     };
 
     // 不传 limit 时使用 Limit 的默认值
-    Chassis(dev::MotorBase &left_motor, dev::MotorBase &right_motor,
-            dev::QuadratureDecoder &left_encoder,
-            dev::QuadratureDecoder &right_encoder,
+    Chassis(dev::MotorBase &motor_left_speed, dev::MotorBase &motor_right_speed,
+            dev::QuadratureDecoder &encoder_left,
+            dev::QuadratureDecoder &encoder_right,
             const Mechanical &mechanical);
 
-    Chassis(dev::MotorBase &left_motor, dev::MotorBase &right_motor,
-            dev::QuadratureDecoder &left_encoder,
-            dev::QuadratureDecoder &right_encoder,
+    Chassis(dev::MotorBase &motor_left_speed, dev::MotorBase &motor_right_speed,
+            dev::QuadratureDecoder &encoder_left,
+            dev::QuadratureDecoder &encoder_right,
             const Mechanical &mechanical,
             const Limit &limit);
 
     Chassis() = delete;
     Chassis &operator=(const Chassis &) = delete;
 
-    // 初始化两个速度环与编码器换算参数; pid_param 的 out_max 应设为 1.0
-    void Init(const alg::PidParameters &pid_param);
+    // 初始化两个速度环与编码器换算参数; pid_param 的输出量纲见 MotorSpeedController(±32767=满占空比)
+    // mode: kNormal 正常遥控指令; kDebug 忽略 SetTarget, 由 J-Link 读写
+    //       chassis_dbg_* 变量直接调 PID 与目标速度
+    void Init(const alg::PidParameters &pid_param, Mode mode = Mode::kNormal);
 
-    // 目标速度: linear 为 m/s, angular 为 rad/s
+    // 归一化目标指令: linear / angular 范围 -1 ~ +1, 内部按 Limit 映射到最大速度
+    // (0 -> 0, 1 -> max_linear_velocity / max_angular_velocity, 符号保留方向)
     void SetTarget(float linear, float angular);
     void SetTargetLinear(float linear);
     void SetTargetAngular(float angular);
@@ -69,19 +80,35 @@ public:
     const ChassisVelocity &GetTargetVelocity() const;
     const ChassisVelocity &GetNowVelocity() const;
 
+    // 左右轮编码器线速度, 单位 m/s, 底盘前进为正; 最近一次 TimerUpdateCallback 的结果
+    float GetLeftWheelVelocity() const { return left_wheel_velocity_; }
+    float GetRightWheelVelocity() const { return right_wheel_velocity_; }
+
+    // 最大速度配置(归一化目标 ±1 对应的物理速度)
+    const Limit &GetLimit() const { return limit_; }
+
     // 每个控制周期调用一次, dt_s 单位秒
     void TimerUpdateCallback(float dt_s);
 
 private:
-    dev::MotorSpeedController left_speed_;
-    dev::MotorSpeedController right_speed_;
-    dev::QuadratureDecoder &left_encoder_;
-    dev::QuadratureDecoder &right_encoder_;
+    // 调试模式控制周期: 从 chassis_dbg_* 读参数/目标并写回遥测
+    void UpdateDebug(float dt_s, float motor_left_speed, float motor_right_speed);
+
+    dev::MotorSpeedController motor_left_speed_;
+    dev::MotorSpeedController motor_right_speed_;
+    dev::QuadratureDecoder &encoder_left_;
+    dev::QuadratureDecoder &encoder_right_;
 
     Mechanical mechanical_;
     Limit limit_;
+    Mode mode_ = Mode::kNormal;
+    bool debug_running_ = false;   // 调试模式下 PID 是否处于运行状态
+    SpeedFilter encoder_left_filter_;   // 左轮编码器速度滤波
+    SpeedFilter encoder_right_filter_;  // 右轮编码器速度滤波
     ChassisVelocity target_velocity_{};
     ChassisVelocity now_velocity_{};
+    float left_wheel_velocity_ = 0.0f;    // 左轮线速度, m/s
+    float right_wheel_velocity_ = 0.0f;   // 右轮线速度, m/s
 };
 
 } // namespace mod

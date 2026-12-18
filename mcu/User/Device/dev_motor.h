@@ -104,12 +104,18 @@ private:
 class MotorSpeedController
 {
 public:
+    // PID 输出量纲: ±kPidOutputFullScale 对应满占空比 ±1.0
+    // 例如 kp = 16.384 表示 1 rad/s 误差输出 16.384(即 0.001 占空比)
+    static constexpr float kPidOutputFullScale = 16384.0f;
+
     explicit MotorSpeedController(MotorBase &motor);
 
     // 初始化电机与 PID
-    // param.out_max 为占空比上限, 应在 0 到 1 之间
-    // 若 out_max <= 0, 按 1.0 处理; 若 i_out_max <= 0, 按 out_max 处理
+    // param.out_max / i_out_max 使用 PID 输出量纲(±kPidOutputFullScale 为满占空比)
     void Init(const alg::PidParameters &param);
+
+    // 在线更新 PID 参数, 不清空积分与控制器状态(调试模式用)
+    void SetPidParameters(const alg::PidParameters &param);
 
     // 目标角速度, 单位 rad/s
     void SetTargetSpeed(float target_rad_s);
@@ -128,6 +134,7 @@ public:
     // 清空 PID 状态, 保留目标速度和参数
     void Reset();
 
+    // 当前 PID 输出, 换算为占空比 -1 ~ 1
     float GetOutput() const;
 
 private:

@@ -62,11 +62,34 @@ public:
 
     void Init(const PidParameters& param)
     {
-        Init(param.k_p, param.k_i, param.k_d, param.k_f,
-            param.out_max, param.i_out_max, param.d_t,
-            param.dead_zone, param.i_variable_speed_a,
-            param.i_variable_speed_b, param.i_separate_threshold,
-            param.d_first);
+        SetParameters(param);
+
+        target_ = 0.0f;
+        now_ = 0.0f;
+        integral_ = 0.0f;
+        out_ = 0.0f;
+        pre_error_ = 0.0f;
+        pre_now_ = 0.0f;
+    }
+
+    /**
+     * @brief 只更新 PID 参数, 不清空积分与运行时状态
+     * @param param 新的 PID 参数
+     */
+    void SetParameters(const PidParameters& param)
+    {
+        k_p_ = param.k_p;
+        k_i_ = param.k_i;
+        k_d_ = param.k_d;
+        k_f_ = param.k_f;
+        out_max_ = param.out_max;
+        i_out_max_ = param.i_out_max;
+        d_t_ = (param.d_t > 0.0f) ? param.d_t : 0.001f;
+        dead_zone_ = param.dead_zone;
+        i_variable_speed_a_ = param.i_variable_speed_a;
+        i_variable_speed_b_ = param.i_variable_speed_b;
+        i_separate_threshold_ = param.i_separate_threshold;
+        d_first_ = param.d_first;
     }
 
     void SetTarget(float target)

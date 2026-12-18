@@ -39,6 +39,12 @@ public:
     // 上次发送未完成时本次丢弃(不会阻塞)
     void SendMotionSensing(const proto::MotionSensing &data);
 
+    // 一次发送一帧 MotionSensing + 一帧 OperatingStatus（两帧首尾相接）
+    // 合成一次异步发送，避免连续调用 TransmitAdd 时第二帧因发送忙被丢弃
+    // 上次发送未完成时本次整组丢弃(不会阻塞)
+    void SendTelemetry(const proto::MotionSensing &motion,
+                       const proto::OperatingStatus &status);
+
     // 定时存活回调, 由外部按自己的周期调用
     // dt_s: 距上次调用的时间, 单位秒
     // 成功解析 ControlCommand 视为喂狗; 超过 kAliveTimeoutS 没有新命令则判定离线

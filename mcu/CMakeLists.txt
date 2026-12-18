@@ -57,7 +57,6 @@ add_executable(${PROJECT_NAME}
   ${STARTUP_SRC}
 )
 
-# ---- 纯硬件自检固件：只保留驱动 / 设备 / BSP / 测试入口 ----
 target_sources(${PROJECT_NAME} PRIVATE
   User/Task/tsk_config_and_callback.cpp
   User/Task/tsk_mspm0g350x_it.c
@@ -71,19 +70,37 @@ target_sources(${PROJECT_NAME} PRIVATE
   User/Driver/drv_it_bridge.cpp
   User/Bsp/bsp.cpp
   User/Device/dev_motor.cpp
-  User/Device/dev_icm42670.cpp
-  User/Device/dev_midi.cpp
+  User/Device/dev_battery.cpp
   User/Device/dev_music.cpp
-  User/Driver/test/test_driver.cpp
-  User/Driver/test/test_icm42670.cpp
-  User/Driver/test/test_motor.cpp
-  User/Driver/test/test_uart.cpp
+  User/Device/dev_midi.cpp
+  User/Module/Chassis/mod_chassis.cpp
+  User/Module/Chassis/mod_speed_filter.cpp
+  User/Module/Bluetooth/mod_bluetooth.cpp
+  User/Module/MiniPC/mod_minipc.cpp
+  User/Interact/ita_robot.cpp
+  User/Device/dev_icm42670.cpp
+  User/Device/dev_crsf.cpp
 )
+
+# ---------------------------------------------------------------------------
+# 驱动自检源文件（User/Driver/test/）。
+# 不需要测试时，把下面 set() 里的那一行注释掉即可（弱符号入口会自动失效）。
+# ---------------------------------------------------------------------------
+set(DRV_TEST_SOURCES
+  User/Driver/test/test_driver.cpp
+)
+
+target_sources(${PROJECT_NAME} PRIVATE ${DRV_TEST_SOURCES})
 
 target_include_directories(${PROJECT_NAME} PRIVATE
   User/Bsp
   User/Device
   User/Driver
+  User/Module
+  User/Module/Bluetooth
+  User/Module/MiniPC
+  User/Module/Chassis
+  User/Interact
   User/Task
 )
 

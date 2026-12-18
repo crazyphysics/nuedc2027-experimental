@@ -89,6 +89,34 @@ void Minipc::SendMotionSensing(const proto::MotionSensing &data)
     uart_.TransmitAdd(frame, static_cast<uint16_t>(length));
 }
 
+void Minipc::SendTelemetry(const proto::MotionSensing &motion,
+                           const proto::OperatingStatus &status)
+{
+    // 两帧实际线上长度 = 各自 payload + 原始帧开销 + 帧头帧尾
+    constexpr size_t kTelemetrySize =
+        sizeof(proto::MotionSensing) + proto::kFrameOverhead + proto::kDelimiterOverhead +
+        sizeof(proto::OperatingStatus) + proto::kFrameOverhead + proto::kDelimiterOverhead;
+    uint8_t frames[kTelemetrySize];
+
+    const size_t motion_length = proto::SerializeFrame(
+        proto::FrameType::kMotionSensing, motion, frames, sizeof(frames));
+    if (motion_length == 0)
+    {
+        return;
+    }
+
+    const size_t status_length = proto::SerializeFrame(
+        proto::FrameType::kOperatingStatus, status,
+        frames + motion_length, sizeof(frames) - motion_length);
+    if (status_length == 0)
+    {
+        return;
+    }
+
+    // TransmitAdd 会拷贝到内部缓冲, frames 可以放在栈上
+    uart_.TransmitAdd(frames, static_cast<uint16_t>(motion_length + status_length));
+}
+
 proto::ControlCommand Minipc::GetControlCommand() const
 {
     proto::ControlCommand command;

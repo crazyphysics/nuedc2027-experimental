@@ -208,7 +208,8 @@ size_t SerializeFrame(FrameType type, const T& message,
         return 0;
     }
 
-    uint8_t frame[kMaxFrameSize];
+    // 原始帧长度 = kFrameOverhead + sizeof(T), 不按最大帧长分配以节省调用方栈空间
+    uint8_t frame[kFrameOverhead + sizeof(T)];
     const size_t frame_size = PackFrame(
         static_cast<uint8_t>(type),
         reinterpret_cast<const uint8_t*>(&message),

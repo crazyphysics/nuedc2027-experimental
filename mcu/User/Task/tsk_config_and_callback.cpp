@@ -1,48 +1,76 @@
 /**
  * @file tsk_config_and_callback.cpp
  * @author lyh
- * @date 2026-12-11
- * @brief 硬件自检任务层: 板级初始化后依次运行驱动自检与 IMU 自检
- *
- * 本工程是纯硬件测试固件, 不包含差速底盘、蓝牙控制、MIDI 等应用层。
- * 测试结果写入各测试文件的全局数组, 用 J-Link 直接读内存查看。
+ * @date 2026-11-15
+ * @brief 任务层: 板级初始化、周期分频与回调注册
  */
 #include "tsk_config_and_callback.h"
 
 #include "bsp.h"
+#include "drv_systick.h"
+#include "ita_robot.h"
+#include "ti_msp_dl_config.h"
 
 extern "C" void DrvTestInit(void) __attribute__((weak));
-extern "C" void ImuTestInit(void) __attribute__((weak));
-extern "C" void MotorTestLoop(void) __attribute__((weak));
-extern "C" void UartTestLoop(void) __attribute__((weak));
+extern "C" void DrvTestLoop(void) __attribute__((weak));
+
+namespace
+{
+
+constexpr uint32_t kControlDivider = 10;        // 1 ms * 10 = 10 ms
+
+Robot robot(led_ble);
+
+void OnTimer1ms()
+{
+    robot.Tim1msCalculateCallback();
+
+    static uint32_t divider = 0;
+    static uint64_t last_us = SysTick_GetCurrentTimeUs();
+
+    if (++divider < kControlDivider)
+    {
+        return;
+    }
+    divider = 0;
+
+    const uint64_t now_us = SysTick_GetCurrentTimeUs();
+    const float dt_s = static_cast<float>(now_us - last_us) / 1000000.0f;
+    last_us = now_us;
+
+    robot.TimCalculatePeriodElapsedCallback(dt_s);
+}
+
+void OnUartCommRx(uint8_t *data, uint16_t length)
+{
+    robot.UartCommRxCallback(data, length);
+}
+
+} // namespace
 
 void TaskInit()
 {
-    // 板级外设全部初始化: LED/KEY/蜂鸣器/SPI/UART/电机/编码器
     BspInit();
 
-    // 驱动层自检(弱符号, 测试文件未参与编译时自动跳过)
-    if (DrvTestInit != nullptr)
-    {
-        DrvTestInit();
-    }
+    robot.Init();
 
-    // IMU 自检
-    if (ImuTestInit != nullptr)
-    {
-        ImuTestInit();
-    }
+    TimRegister1msCallback(OnTimer1ms);
+
+    uart_comm.SetRxCallback(OnUartCommRx);
+    uart_comm.SetRxModeInterrupt(1);
+
+    // if (DrvTestInit != nullptr)
+    // {
+    //     DrvTestInit();
+    // }
 }
 
 void TaskLoop()
 {
-    if (MotorTestLoop != nullptr)
-    {
-        MotorTestLoop();
-    }
+    robot.TaskLoop();
 
-    if (UartTestLoop != nullptr)
-    {
-        UartTestLoop();
-    }
+    // if (DrvTestLoop != nullptr)
+    // {
+    //     DrvTestLoop();
+    // }
 }

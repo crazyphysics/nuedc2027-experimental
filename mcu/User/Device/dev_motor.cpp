@@ -172,6 +172,11 @@ void MotorSpeedController::Init(const alg::PidParameters &param)
     initialized_ = true;
 }
 
+void MotorSpeedController::SetPidParameters(const alg::PidParameters &param)
+{
+    pid_.SetParameters(param);
+}
+
 void MotorSpeedController::SetTargetSpeed(float target_rad_s)
 {
     // 只保存目标值, 下一次 Update() 才参与计算
@@ -205,7 +210,8 @@ void MotorSpeedController::TimerUpdateCallback(float dt_s)
     pid_.SetNow(now_rad_s_);
     pid_.TimerCalculateCallback(dt_s);
 
-    motor_.SetDuty(pid_.GetOut());
+    // PID 输出 ±kPidOutputFullScale 量纲 -> 占空比 ±1.0
+    motor_.SetDuty(pid_.GetOut() / kPidOutputFullScale);
     motor_.TimerUpdateCallback();
 }
 
@@ -217,7 +223,7 @@ void MotorSpeedController::Reset()
 
 float MotorSpeedController::GetOutput() const
 {
-    return pid_.GetOut();
+    return pid_.GetOut() / kPidOutputFullScale;
 }
 
 } // namespace dev

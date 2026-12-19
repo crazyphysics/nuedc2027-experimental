@@ -10,8 +10,8 @@
 | `msg/OperatingStatus.msg` | `OperatingStatus` (0x03) | 运行状态数据 |
 | `msg/McuState.msg` | — | 总状态，组合上面两者并带在线标志 |
 
-数值字段统一为 `float64`，单位使用国际单位制（m/s、m/s²、rad/s），
-由 `mcu_serial_bridge` 完成协议原始整数（1 LSB = mm/s、mm/s²、mrad/s）的换算。
+数值字段统一为 `float64`，单位使用国际单位制（m/s、m/s²、rad/s）；
+`mcu_serial_bridge` 直接读取协议中的 IEEE 754 `float` 字段并转换为 `float64`。
 
 ### MotionSensing.msg
 

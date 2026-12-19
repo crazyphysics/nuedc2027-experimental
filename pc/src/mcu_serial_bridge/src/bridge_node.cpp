@@ -4,10 +4,8 @@
  */
 #include "mcu_serial_bridge/bridge_node.hpp"
 
-#include <algorithm>
 #include <cerrno>
 #include <chrono>
-#include <cmath>
 #include <cstring>
 
 namespace mcu_serial_bridge
@@ -15,9 +13,6 @@ namespace mcu_serial_bridge
 
 namespace
 {
-
-// 协议原始整数单位 → 国际单位制 (mm/s → m/s, mm/s^2 → m/s^2, mrad/s → rad/s)
-constexpr double kScaleSi = 1e-3;
 
 // 串口打开失败后的重试间隔
 constexpr std::chrono::milliseconds kOpenRetryPeriod{1000};
@@ -189,21 +184,15 @@ void BridgeNode::OnFrame(uint8_t type, const uint8_t* payload, uint8_t length)
             return;
         }
         motion_cache_.encoder_left_velocity =
-            static_cast<double>(raw.encoder_left_velocity) * kScaleSi;
+            static_cast<double>(raw.encoder_left_velocity);
         motion_cache_.encoder_right_velocity =
-            static_cast<double>(raw.encoder_right_velocity) * kScaleSi;
-        motion_cache_.imu_accel_x =
-            static_cast<double>(raw.imu_accel_x) * kScaleSi;
-        motion_cache_.imu_accel_y =
-            static_cast<double>(raw.imu_accel_y) * kScaleSi;
-        motion_cache_.imu_accel_z =
-            static_cast<double>(raw.imu_accel_z) * kScaleSi;
-        motion_cache_.imu_gyro_x =
-            static_cast<double>(raw.imu_gyro_x) * kScaleSi;
-        motion_cache_.imu_gyro_y =
-            static_cast<double>(raw.imu_gyro_y) * kScaleSi;
-        motion_cache_.imu_gyro_z =
-            static_cast<double>(raw.imu_gyro_z) * kScaleSi;
+            static_cast<double>(raw.encoder_right_velocity);
+        motion_cache_.imu_accel_x = static_cast<double>(raw.imu_accel_x);
+        motion_cache_.imu_accel_y = static_cast<double>(raw.imu_accel_y);
+        motion_cache_.imu_accel_z = static_cast<double>(raw.imu_accel_z);
+        motion_cache_.imu_gyro_x = static_cast<double>(raw.imu_gyro_x);
+        motion_cache_.imu_gyro_y = static_cast<double>(raw.imu_gyro_y);
+        motion_cache_.imu_gyro_z = static_cast<double>(raw.imu_gyro_z);
         last_frame_time_ = std::chrono::steady_clock::now();
         has_frame_ = true;
         break;
@@ -221,9 +210,9 @@ void BridgeNode::OnFrame(uint8_t type, const uint8_t* payload, uint8_t length)
         status_cache_.periph_status = raw.periph_status;
         status_cache_.running_status = raw.running_status;
         status_cache_.target_linear_velocity =
-            static_cast<double>(raw.target_linear_velocity) * kScaleSi;
+            static_cast<double>(raw.target_linear_velocity);
         status_cache_.target_angular_velocity =
-            static_cast<double>(raw.target_angular_velocity) * kScaleSi;
+            static_cast<double>(raw.target_angular_velocity);
         last_frame_time_ = std::chrono::steady_clock::now();
         has_frame_ = true;
         break;
@@ -246,14 +235,10 @@ void BridgeNode::OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg)
 void BridgeNode::SendControlCommand(double linear_velocity,
                                     double angular_velocity)
 {
-    // 国际单位制 → 协议原始单位 (1 LSB = 1 mm/s 或 1 mrad/s), 四舍五入并限幅到 int16
-    const double linear_raw = std::round(linear_velocity / kScaleSi);
-    const double angular_raw = std::round(angular_velocity / kScaleSi);
+    // 协议直接使用国际单位制 m/s、rad/s, 转换为单精度浮点
     proto::ControlCommand cmd{};
-    cmd.linear_velocity = static_cast<int16_t>(
-        std::clamp(linear_raw, -32768.0, 32767.0));
-    cmd.angular_velocity = static_cast<int16_t>(
-        std::clamp(angular_raw, -32768.0, 32767.0));
+    cmd.linear_velocity = static_cast<float>(linear_velocity);
+    cmd.angular_velocity = static_cast<float>(angular_velocity);
 
     uint8_t wire[proto::kMaxWireSize];
     const size_t n = proto::SerializeFrame(

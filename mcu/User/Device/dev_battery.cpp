@@ -18,6 +18,29 @@ void Battery::Init()
     DL_ADC12_disableConversions(ADC_PWR_INST);
     DL_ADC12_setSampleTime0(ADC_PWR_INST, 500);
     DL_ADC12_enableConversions(ADC_PWR_INST);
+
+    sample_count_ = 0;
+    sample_index_ = 0;
+    sum_ = 0.0f;
+    voltage_ = 0.0f;
+    level_ = 0;
+}
+
+void Battery::SetAverageWindow(uint16_t samples)
+{
+    if (samples < 1u)
+    {
+        samples = 1u;
+    }
+    else if (samples > kMaxWindow)
+    {
+        samples = kMaxWindow;
+    }
+
+    window_size_ = samples;
+    sample_count_ = 0;
+    sample_index_ = 0;
+    sum_ = 0.0f;
 }
 
 void Battery::Read()
@@ -34,7 +57,21 @@ void Battery::Read()
     // 参考电压 VDDA(3.3V), 12 位满量程 4095
     const float pin_voltage =
         static_cast<float>(raw) * ADC_PWR_ADCMEM_0_REF_VOLTAGE_V / 4095.0f;
-    voltage_ = pin_voltage * kDividerRatio;
+    const float sample_voltage = pin_voltage * kDividerRatio;
+
+    // 滑动窗口均值, 抑制 ADC 噪声与电机负载引起的电压抖动
+    if (sample_count_ < window_size_)
+    {
+        sample_count_++;
+    }
+    else
+    {
+        sum_ -= samples_[sample_index_];
+    }
+    samples_[sample_index_] = sample_voltage;
+    sum_ += sample_voltage;
+    sample_index_ = static_cast<uint16_t>((sample_index_ + 1u) % window_size_);
+    voltage_ = (sample_count_ > 0u) ? (sum_ / static_cast<float>(sample_count_)) : 0.0f;
 
     float percentage =
         (voltage_ - kEmptyVoltage) / (kFullVoltage - kEmptyVoltage) * 100.0f;

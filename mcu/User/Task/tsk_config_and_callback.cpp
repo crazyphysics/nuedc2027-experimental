@@ -19,7 +19,7 @@ namespace
 
 constexpr uint32_t kControlDivider = 10;        // 1 ms * 10 = 10 ms
 
-Robot robot(led_ble);
+Robot robot;
 
 void OnTimer1ms()
 {
@@ -52,9 +52,10 @@ void TaskInit()
 {
     BspInit();
 
-    robot.Init();
-
+    // 先注册节拍, 使 Robot::Init() 中的上电校准 LED 闪烁可见
     TimRegister1msCallback(OnTimer1ms);
+
+    robot.Init();
 
     uart_comm.SetRxCallback(OnUartCommRx);
     uart_comm.SetRxModeInterrupt(1);

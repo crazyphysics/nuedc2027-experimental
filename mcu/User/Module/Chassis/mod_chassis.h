@@ -87,12 +87,30 @@ public:
     // 最大速度配置(归一化目标 ±1 对应的物理速度)
     const Limit &GetLimit() const { return limit_; }
 
+    // 堵转/电机异常判定阈值
+    struct StallConfig
+    {
+        float duty_threshold = 0.5f;      // |PID 输出占空比| 超过该值, 0~1
+        float speed_threshold = 1.0f;    // |电机轴角速度| 低于该值, rad/s
+        uint32_t duration_ms = 1000;       // 条件持续时间超过该值, ms
+    };
+
+    // 配置堵转判定阈值; 三个阈值同时满足超过持续时间才判定堵转
+    void SetStallConfig(const StallConfig &config);
+    const StallConfig &GetStallConfig() const { return stall_config_; }
+
+    bool IsLeftStalled() const { return left_stalled_; }
+    bool IsRightStalled() const { return right_stalled_; }
+
     // 每个控制周期调用一次, dt_s 单位秒
     void TimerUpdateCallback(float dt_s);
 
 private:
     // 调试模式控制周期: 从 chassis_dbg_* 读参数/目标并写回遥测
     void UpdateDebug(float dt_s, float motor_left_speed, float motor_right_speed);
+
+    // 按占空比/速度/持续时间更新左右轮堵转状态
+    void UpdateStall(float dt_s);
 
     dev::MotorSpeedController motor_left_speed_;
     dev::MotorSpeedController motor_right_speed_;
@@ -109,6 +127,11 @@ private:
     ChassisVelocity now_velocity_{};
     float left_wheel_velocity_ = 0.0f;    // 左轮线速度, m/s
     float right_wheel_velocity_ = 0.0f;   // 右轮线速度, m/s
+    StallConfig stall_config_{};          // 堵转判定阈值
+    float left_stall_s_ = 0.0f;           // 左轮堵转条件累计时间, s
+    float right_stall_s_ = 0.0f;          // 右轮堵转条件累计时间, s
+    bool left_stalled_ = false;           // 左轮当前是否判定堵转
+    bool right_stalled_ = false;          // 右轮当前是否判定堵转
 };
 
 } // namespace mod

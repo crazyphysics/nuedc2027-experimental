@@ -112,21 +112,25 @@ int32_t ToMilli(float value)
 
 Robot *Robot::instance_ = nullptr;
 
-Robot::Robot(drv::Led &status_led)
+Robot::Robot()
     : mechanical_(),
       chassis_(motor_a, motor_b, encoder_e1, encoder_e2, mechanical_),
       crsf_(uart_ble),
       minipc_(uart3),
       imu_module_(imu),
       midi_(buzzer),
-      status_led_(status_led)
+      indicators_(led_comm, led_ble, led_pwr_3, led_pwr_2, led_pwr_1, midi_)
 {
     instance_ = this;
 }
 
 void Robot::Init()
 {
-    inited_ = true;
+    // 1 ms 定时处理先就绪, 使上电校准期间 LED_COMM 慢闪可见
+    midi_.Init(240);
+    indicators_.Init();
+    started_ = true;
+    indicators_.SetSystemState(mod::Indicators::SystemState::kCalibrating);
 
     // 上电延时
     SysTick_DelayMs(kPowerOnDelay);
@@ -161,9 +165,9 @@ void Robot::Init()
     imu_config.accel_fs = dev::ICM42670::AccelFullScale::kG4;
     imu_config.odr = dev::ICM42670::OutputDataRate::kHz100;
     // 包含设备初始化与上电陀螺仪零偏校准, 期间需保持静止
-    inited_ &= imu_module_.Init(imu_config);
-    // 检查 EEPROM 魔数
-    inited_ &= eeprom.CheckMagic();
+    bool self_test_ok = imu_module_.Init(imu_config);
+    // EEPROM 总 MAGIC 已在 BspInit() 中自检
+    self_test_ok = self_test_ok && eeprom.IsMagicValid();
 
     uart_comm_parser_ = proto::StreamParser{};
 
@@ -172,24 +176,13 @@ void Robot::Init()
         DebugCliInit();
     }
 
-    // 开机自检
-    // bool self_test_res = SelfTest();
-    // if(self_test_res)
-    // {
-    //     inited_ = true;
-    // }
-    
-    // 开机音效
-    midi_.Init(240);
-    if (inited_)
-    {
-        midi_.AddEvents(music::g_music_success, music::kMusicSuccess);
-    }
-    else
-    {
-        midi_.AddEvents(music::g_music_fail, music::kMusicFail);
-    }
-    
+    inited_ = true;
+
+    // 自检结果映射到系统状态与开机音效
+    indicators_.SetSystemState(
+        self_test_ok ? mod::Indicators::SystemState::kReady
+                     : mod::Indicators::SystemState::kFault);
+    indicators_.PlayStartup(self_test_ok);
 }
 
 void Robot::TaskLoop()
@@ -212,6 +205,7 @@ void Robot::TaskLoop()
         battery_last_ms_ = now_ms;
         battery_.Read();
         battery_level_ = battery_.GetLevel();
+        battery_valid_ = true;
     }
 
     if (kChassisMode == mod::Chassis::Mode::kDebug)
@@ -421,17 +415,22 @@ void Robot::UartCommRxCallback(uint8_t *data, uint16_t length)
 
 void Robot::Tim1msCalculateCallback()
 {
-    midi_.Timer1msCalculateCallback();
+    if (!started_)
+    {
+        return;
+    }
 
-    // // 放完一轮后重新塞入, 实现无限循环
-    // if (midi_.GetStatus() == dev::Midi::Status::kIdle)
-    // {
-    //     midi_.AddEvents(music::g_music_dadongbei, music::kMusicDadongbei);
-    // }
+    midi_.Timer1msCalculateCallback();
+    indicators_.Timer1msCallback();
 }
 
 void Robot::TimCalculatePeriodElapsedCallback(float dt_s)
 {
+    if (!inited_)
+    {
+        return;
+    }
+
     float linear_command = 0.0f;
     float angular_command = 0.0f;
     bool online = false;
@@ -474,15 +473,26 @@ void Robot::TimCalculatePeriodElapsedCallback(float dt_s)
         }
     }
 
+    indicators_.SetLinkOnline(online);
+    if (battery_valid_)
+    {
+        indicators_.SetBatteryLevel(battery_level_);
+    }
+    const bool fault = !imu_module_.IsCalibrated() || !imu_module_.IsDeviceOk() ||
+                       !eeprom.IsMagicValid();
+    indicators_.SetSystemState(
+        fault ? mod::Indicators::SystemState::kFault
+              : mod::Indicators::SystemState::kReady);
+    indicators_.SetMotorStalled(chassis_.IsLeftStalled() ||
+                                chassis_.IsRightStalled());
+
     if (!online)
     {
         // 失联: 目标清零
         chassis_.SetTarget(0.0f, 0.0f);
-        status_led_.Off();
     }
     else
     {
-        status_led_.On();
         if (battery_level_ < kBatteryLowLevel)
         {
             // 低电量: 拒绝速度目标, 目标清零
@@ -534,7 +544,14 @@ void Robot::SendTelemetry()
     status.periph_status = proto::kPeriphComm0;
     if (battery_level_ >= kBatteryLowLevel)
     {
-        status.periph_status |= proto::kPeriphMotorLeft | proto::kPeriphMotorRight;
+        if (!chassis_.IsLeftStalled())
+        {
+            status.periph_status |= proto::kPeriphMotorLeft;
+        }
+        if (!chassis_.IsRightStalled())
+        {
+            status.periph_status |= proto::kPeriphMotorRight;
+        }
     }
     if (imu_module_.IsDeviceOk())
     {

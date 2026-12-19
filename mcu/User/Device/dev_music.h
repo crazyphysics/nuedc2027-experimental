@@ -204,25 +204,6 @@ inline constexpr uint8_t kMusicDadongbei =
     static_cast<uint8_t>(sizeof(g_music_dadongbei) / sizeof(g_music_dadongbei[0]));
 
 
-// 通过提示音: 上行三音 + 收尾长音, 一听就知道是好结果
-inline constexpr dev::MusicNoteEvent g_music_success[] = {
-    {dev::MusicNote::kC6, dev::MusicNoteValue::kEighth},
-    {dev::MusicNote::kE6, dev::MusicNoteValue::kEighth},
-    {dev::MusicNote::kG6, dev::MusicNoteValue::kEighth},
-    {dev::MusicNote::kC7, dev::MusicNoteValue::kQuarter},
-};
-inline constexpr uint8_t kMusicSuccess =
-    static_cast<uint8_t>(sizeof(g_music_success) / sizeof(g_music_success[0]));
-
-
-// 失败提示音: 下行低音, 和通过提示音形成明显对比
-inline constexpr dev::MusicNoteEvent g_music_fail[] = {
-    {dev::MusicNote::kG4, dev::MusicNoteValue::kEighth},
-    {dev::MusicNote::kE4, dev::MusicNoteValue::kEighth},
-    {dev::MusicNote::kC4, dev::MusicNoteValue::kQuarter},
-};
-inline constexpr uint8_t kMusicFail =
-    static_cast<uint8_t>(sizeof(g_music_fail) / sizeof(g_music_fail[0]));
 
 
 } // namespace music

@@ -117,7 +117,7 @@ void PlayBuzzerToneTest()
 
     s_tone_midi = &midi;
     TimRegister1msCallback(OnToneTick);
-    midi.AddEvents(music::g_music_success, music::kMusicSuccess);
+    midi.AddEvents(music::g_music_event_test, music::kMusicEventTestLength);
 
     while (midi.GetStatus() != dev::Midi::Status::kIdle || midi.GetQueueSize() > 0)
     {

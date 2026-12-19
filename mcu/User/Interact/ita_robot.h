@@ -16,15 +16,15 @@
 #include "drv_led.h"
 #include "mod_chassis.h"
 #include "mod_imu.h"
+#include "mod_indicators.h"
 #include "mod_minipc.h"
 #include "protocol.h"
 
 class Robot
 {
 public:
-    explicit Robot(drv::Led &status_led);
-
-    Robot() = delete;
+    Robot();
+    Robot(const Robot &) = delete;
     Robot &operator=(const Robot &) = delete;
 
     // 遥控来源策略
@@ -91,12 +91,13 @@ private:
     uint8_t battery_level_ = 0;          // 最近一次电量百分比, 主循环写入, 定时中断读取
     uint32_t battery_last_ms_ = 0;       // 上次电池采样时间, ms
     dev::Midi midi_;                     // 无源蜂鸣器 MIDI 播放器
-    drv::Led &status_led_;
+    mod::Indicators indicators_;         // LED 与提示音管理系统
     proto::StreamParser uart_comm_parser_{};
     uint8_t crsf_alive_divider_ = 0;   // 10 ms 回调 5 分频, 50 ms 链路检查
 
-    // 初始化完成标志
-    bool inited_ = false;
+    bool started_ = false;               // 1 ms 定时处理是否已启动
+    bool inited_ = false;                // 初始化是否完成, 控制回调是否可运行
+    bool battery_valid_ = false;         // 是否已获得首次电池采样
 };
 
 #endif // ITA_ROBOT_H

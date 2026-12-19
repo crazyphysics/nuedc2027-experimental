@@ -80,6 +80,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   User/Module/Bluetooth/mod_bluetooth.cpp
   User/Module/MiniPC/mod_minipc.cpp
   User/Module/IMU/mod_imu.cpp
+  User/Module/Indicators/mod_indicators.cpp
   User/Interact/ita_robot.cpp
   User/Device/dev_icm42670.cpp
   User/Device/dev_crsf.cpp
@@ -103,6 +104,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   User/Module/Bluetooth
   User/Module/MiniPC
   User/Module/IMU
+  User/Module/Indicators
   User/Module/Chassis
   User/Interact
   User/Task

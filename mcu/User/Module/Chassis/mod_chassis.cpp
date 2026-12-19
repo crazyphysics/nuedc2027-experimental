@@ -221,6 +221,8 @@ void Chassis::TimerUpdateCallback(float dt_s)
     motor_right_speed_.SetTargetSpeed(right_wheel_target * mechanical_.gear_ratio *
                                       mechanical_.right_direction);
     motor_right_speed_.TimerUpdateCallback(dt_s);
+
+    UpdateStall(dt_s);
 }
 
 /**
@@ -286,6 +288,66 @@ void Chassis::UpdateDebug(float dt_s, float motor_left_speed, float motor_right_
     chassis_dbg_now_right = motor_right_speed_.GetNowSpeed();
     chassis_dbg_out_left = motor_left_speed_.GetOutput();
     chassis_dbg_out_right = motor_right_speed_.GetOutput();
+
+    UpdateStall(dt_s);
+}
+
+
+void Chassis::SetStallConfig(const StallConfig &config)
+{
+    stall_config_ = config;
+}
+
+void Chassis::UpdateStall(float dt_s)
+{
+    if (dt_s <= 0.0f)
+    {
+        return;
+    }
+
+    const float left_duty = motor_left_speed_.GetOutput();
+    const float right_duty = motor_right_speed_.GetOutput();
+    const float left_speed = motor_left_speed_.GetNowSpeed();
+    const float right_speed = motor_right_speed_.GetNowSpeed();
+
+    const bool left_cond =
+        (left_duty >= stall_config_.duty_threshold ||
+         left_duty <= -stall_config_.duty_threshold) &&
+        (left_speed <= stall_config_.speed_threshold &&
+         left_speed >= -stall_config_.speed_threshold);
+    const bool right_cond =
+        (right_duty >= stall_config_.duty_threshold ||
+         right_duty <= -stall_config_.duty_threshold) &&
+        (right_speed <= stall_config_.speed_threshold &&
+         right_speed >= -stall_config_.speed_threshold);
+
+    if (left_cond)
+    {
+        left_stall_s_ += dt_s;
+        if (left_stall_s_ * 1000.0f >= static_cast<float>(stall_config_.duration_ms))
+        {
+            left_stalled_ = true;
+        }
+    }
+    else
+    {
+        left_stall_s_ = 0.0f;
+        left_stalled_ = false;
+    }
+
+    if (right_cond)
+    {
+        right_stall_s_ += dt_s;
+        if (right_stall_s_ * 1000.0f >= static_cast<float>(stall_config_.duration_ms))
+        {
+            right_stalled_ = true;
+        }
+    }
+    else
+    {
+        right_stall_s_ = 0.0f;
+        right_stalled_ = false;
+    }
 }
 
 } // namespace mod

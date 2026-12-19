@@ -10,7 +10,7 @@
 - 在线（`timeout_ms` 内收到有效上行帧）时以 `publish_rate_hz`（默认 100 Hz）发布 `/mcu_state`。
 - 离线时以 `offline_publish_rate_hz`（默认 1 Hz）发布 `online=false`、其余字段清零的消息。
 - 串口打开失败或读取报错后每 1 秒重试同一配置设备，不回退到其他串口。
-- 订阅 `/cmd_vel`（`geometry_msgs/Twist`），取 `linear.x`（vx）与 `angular.z`（偏航角速度），换算为协议 `ControlCommand`（×1000 四舍五入、限幅 int16）后串口下发。
+- 订阅 `/cmd_vel`（`geometry_msgs/Twist`），取 `linear.x`（vx）与 `angular.z`（偏航角速度）；串口连接期间按 `publish_rate_hz`（默认 100 Hz）持续下发 `ControlCommand`，超过 500 ms 未收到新 `/cmd_vel` 或从未收到时下发 0 速度。
 
 ## 依赖
 

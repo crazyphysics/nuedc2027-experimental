@@ -56,10 +56,17 @@ private:
     mcu_msgs::msg::McuState BuildMessage(bool online) const;
 
     /**
-     * @brief /cmd_vel 回调: 将 vx 与偏航角速度换算为 ControlCommand 并串口下发
+     * @brief /cmd_vel 回调: 缓存最新速度指令, 由定时器周期下发
      * @param msg 速度指令 (linear.x: m/s, angular.z: rad/s)
      */
     void OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg);
+
+    /**
+     * @brief 将速度指令换算为协议 ControlCommand 并串口下发
+     * @param linear_velocity  目标线速度, m/s
+     * @param angular_velocity 目标角速度, rad/s
+     */
+    void SendControlCommand(double linear_velocity, double angular_velocity);
 
     /**
      * @brief 清零运动与状态缓存
@@ -108,6 +115,15 @@ private:
     mcu_msgs::msg::MotionSensing motion_cache_{};
     // 缓存的运行状态数据 (SI 单位)
     mcu_msgs::msg::OperatingStatus status_cache_{};
+
+    // 最近一次收到的目标线速度, m/s
+    double target_linear_ = 0.0;
+    // 最近一次收到的目标角速度, rad/s
+    double target_angular_ = 0.0;
+    // 最近一次收到 /cmd_vel 的时刻
+    std::chrono::steady_clock::time_point last_cmd_vel_time_{};
+    // 是否收到过 /cmd_vel
+    bool has_cmd_vel_ = false;
 };
 
 } // namespace mcu_serial_bridge

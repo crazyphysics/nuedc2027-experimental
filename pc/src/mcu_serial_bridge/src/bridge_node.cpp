@@ -25,6 +25,9 @@ constexpr std::chrono::milliseconds kOpenRetryPeriod{1000};
 // 默认串口设备路径: 配置缺失或配置设备不存在时回退使用
 constexpr const char* kDefaultPort = "/dev/ttyUSB0";
 
+// 速度指令有效时长: 超过该时间未收到新 /cmd_vel 则下发 0 速度
+constexpr std::chrono::milliseconds kCmdVelTimeout{500};
+
 } // namespace
 
 BridgeNode::BridgeNode()
@@ -129,6 +132,15 @@ void BridgeNode::OnTimer()
         }
     }
 
+    // 串口打开期间持续下发控制指令, 指令过期或未收到过时下发 0 速度
+    if (serial_.IsOpen())
+    {
+        const bool fresh =
+            has_cmd_vel_ && (now - last_cmd_vel_time_ <= kCmdVelTimeout);
+        SendControlCommand(fresh ? target_linear_ : 0.0,
+                           fresh ? target_angular_ : 0.0);
+    }
+
     // 在超时时间内收到过有效上行帧则判定为在线
     const bool online =
         has_frame_ && (now - last_frame_time_ <= online_timeout_);
@@ -224,16 +236,19 @@ void BridgeNode::OnFrame(uint8_t type, const uint8_t* payload, uint8_t length)
 
 void BridgeNode::OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg)
 {
-    if (!serial_.IsOpen())
-    {
-        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                             "/cmd_vel 丢弃: 串口未打开");
-        return;
-    }
+    // 仅缓存最新指令, 实际发送由定时器周期完成
+    target_linear_ = msg->linear.x;
+    target_angular_ = msg->angular.z;
+    last_cmd_vel_time_ = std::chrono::steady_clock::now();
+    has_cmd_vel_ = true;
+}
 
+void BridgeNode::SendControlCommand(double linear_velocity,
+                                    double angular_velocity)
+{
     // 国际单位制 → 协议原始单位 (1 LSB = 1 mm/s 或 1 mrad/s), 四舍五入并限幅到 int16
-    const double linear_raw = std::round(msg->linear.x / kScaleSi);
-    const double angular_raw = std::round(msg->angular.z / kScaleSi);
+    const double linear_raw = std::round(linear_velocity / kScaleSi);
+    const double angular_raw = std::round(angular_velocity / kScaleSi);
     proto::ControlCommand cmd{};
     cmd.linear_velocity = static_cast<int16_t>(
         std::clamp(linear_raw, -32768.0, 32767.0));
@@ -246,13 +261,13 @@ void BridgeNode::OnCmdVel(const geometry_msgs::msg::Twist::SharedPtr msg)
     if (n == 0)
     {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                             "/cmd_vel 组帧失败");
+                             "ControlCommand 组帧失败");
         return;
     }
     if (!serial_.Write(wire, n))
     {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                             "发送 /cmd_vel 失败: %s",
+                             "发送 ControlCommand 失败: %s",
                              std::strerror(serial_.LastError()));
     }
 }

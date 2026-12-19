@@ -1,0 +1,55 @@
+# mcu_main_control 节点参数配置
+# 所有 KF/执行器参数支持运行期用 rqt_reconfigure 在线修改 (无需重新编译)
+mcu_main_control:
+  ros__parameters:
+    # ---- 话题与坐标系 (只读) ----
+    mcu_state_topic: /mcu_state
+    cmd_vel_topic: /cmd_vel
+    odom_topic: /mcu/odom
+    odom_frame: odom
+    base_frame: base_footprint
+    publish_tf: true
+    publish_cmd_vel: false       # false 时不发布 /cmd_vel, 仅做定位/滤波 (可与 GUI 手动控制配合)
+
+    # ---- 频率 (只读) ----
+    tick_rate_hz: 100.0
+    publish_rate_hz: 100.0
+
+    # ---- 节点级参数 ----
+    stale_timeout: 0.5          # 超过该时间无有效下位机状态则发零速度 s, 0 关闭
+    max_tick_dt: 1.0            # 单拍 dt 上限 s
+    wheel_track: 0.15           # 两轮中心距 m (与 MCU 一致)
+    target_speed: 0.0           # 目标线速度 m/s (钳到 [0, max_speed])
+    path_file: ""               # 可选 .path 路径文件, 空表示直行
+    lookahead_distance: 0.5     # 纯追踪前视距离 m
+    path_publish_period: 0.1    # /mcu/path 轨迹采样周期 s (只读)
+    path_max_poses: 500         # /mcu/path 轨迹最大点数 (只读)
+
+    # ---- 执行器限值 (actuator::Limits) ----
+    max_speed: 0.5              # m/s
+    max_acceleration: 0.5       # m/s^2
+    max_deceleration: 1.0       # m/s^2
+    max_omega: 1.0              # rad/s
+    max_omega_acceleration: 2.0 # rad/s^2
+
+    # ---- 两状态 KF (locator::position::Config) ----
+    kf:
+      gyro_sigma: 0.01                  # 陀螺噪声初值/回退 rad/s
+      gyro_sigma_min: 0.0001            # 动态估计下限 rad/s
+      gyro_sigma_max: 0.1               # 动态估计上限 rad/s
+      bias_walk_sigma: 0.001            # 零偏随机游走 rad/s (固定)
+      noise_alpha: 0.05                 # 陀螺噪声平滑系数 (0,1]
+      stationary_linear_threshold: 0.02 # 静止判定: |v| 阈值 m/s
+      stationary_angular_threshold: 0.05 # 静止判定: |omega_wheel| 阈值 rad/s
+      stationary_chi2_gate: 6.63        # 静止判定: 陀螺一致性 chi2 门限
+      stationary_gyro_allowance: 0.01   # 静止判定: 零偏漂移容许量 rad/s
+      stationary_abs_gyro_bound: 0.05   # 静止判定: 一致性绝对上限 rad/s
+      stationary_slip_tolerance: 0.05   # 静止判定: 轮速与陀螺角速度一致性容差 rad/s
+      stationary_debounce_time: 0.5     # 静止判定: 进入静止的去抖时间 s
+      stationary_exit_debounce_time: 0.1 # 静止判定: 退出静止的迟滞时间 s
+      stationary_theta_correction: true  # 进入静止首拍是否允许顺带修正航向
+      stationary_max_theta_correction: 0.02 # 上述修正的最大幅度 rad
+      initial_theta: 0.0                # 初始航向 rad
+      initial_bias: 0.0                 # 初始陀螺零偏 rad/s
+      initial_variance_theta: 0.0001    # 航向初始方差 rad^2
+      initial_variance_bias: 0.01       # 零偏初始方差 (rad/s)^2

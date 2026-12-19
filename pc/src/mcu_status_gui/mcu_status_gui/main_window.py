@@ -43,7 +43,7 @@ class MainWindow(QMainWindow):
         self._status_panel = StatusPanel()
 
         # 启用速度控制开关: 拨动样式, 不接受焦点, 点击后键盘仍归主窗口
-        self._enable_checkbox = ToggleSwitch('启用速度控制')
+        self._enable_checkbox = ToggleSwitch('启用速度控制 (tab)')
         self._enable_checkbox.toggled.connect(self._on_enable_toggled)
         enable_row = QHBoxLayout()
         enable_row.addWidget(self._enable_checkbox)
@@ -143,6 +143,10 @@ class MainWindow(QMainWindow):
     def keyPressEvent(self, event):
         # 长按会触发自动重复, 这里只关心「状态变化」这一次。
         if event.isAutoRepeat():
+            return
+        # Tab: 切换是否启用速度控制
+        if event.key() == Qt.Key_Tab:
+            self._enable_checkbox.toggle()
             return
         # 未启用速度控制时按键不产生任何发布
         if not self._enabled or not self._teleop.on_key_press(event.key()):

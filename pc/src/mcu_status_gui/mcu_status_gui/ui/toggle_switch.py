@@ -43,14 +43,16 @@ class ToggleSwitch(QCheckBox):
         return QSize(self._track_width + self._text_width(), height)
 
     def paintEvent(self, event):
-        """绘制轨道、滑块和文字标签。"""
+        """绘制文字标签、轨道和滑块 (文字在左, 开关在右)。"""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
 
         track_width = self._track_width
         track_height = self._track_height
         track_top = (self.height() - track_height) / 2.0
-        track_rect = QRectF(0, track_top, track_width, track_height)
+        # 轨道靠右放置, 左侧留给文字标签
+        track_left = self.width() - track_width
+        track_rect = QRectF(track_left, track_top, track_width, track_height)
 
         # 轨道: 开启蓝色, 关闭灰色, 禁用时浅灰
         if not self.isEnabled():
@@ -67,20 +69,20 @@ class ToggleSwitch(QCheckBox):
         # 滑块: 开启靠右, 关闭靠左
         knob_diameter = track_height - 2 * self._knob_margin
         if self.isChecked():
-            knob_x = track_width - self._knob_margin - knob_diameter
+            knob_x = track_left + track_width - self._knob_margin - \
+                knob_diameter
         else:
-            knob_x = self._knob_margin
+            knob_x = track_left + self._knob_margin
         knob_rect = QRectF(knob_x, track_top + self._knob_margin,
                            knob_diameter, knob_diameter)
         painter.setBrush(_KNOB_COLOR)
         painter.drawEllipse(knob_rect)
 
-        # 文字标签
+        # 文字标签: 位于开关左侧
         if self.text():
             painter.setPen(self.palette().color(self.foregroundRole()))
             text_rect = QRectF(
-                track_width + self._label_spacing, 0,
-                self.width() - track_width - self._label_spacing,
+                0, 0, max(0, track_left - self._label_spacing),
                 self.height())
             painter.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft,
                              self.text())

@@ -15,12 +15,12 @@ from mcu_msgs.msg import OperatingStatus
 # 外设状态位常量 -> 显示名称, 顺序与协议位定义一致
 _PERIPH_BITS = (
     (OperatingStatus.PERIPH_IMU, 'IMU'),
-    (OperatingStatus.PERIPH_COMM0, '通信口0'),
-    (OperatingStatus.PERIPH_COMM1, '通信口1'),
-    (OperatingStatus.PERIPH_COMM_SPP, '蓝牙SPP'),
+    (OperatingStatus.PERIPH_COMM0, 'USB串口'),
+    (OperatingStatus.PERIPH_COMM1, '右侧串口'),
+    (OperatingStatus.PERIPH_COMM_SPP, '左侧串口'),
     (OperatingStatus.PERIPH_MOTOR_LEFT, '左电机'),
     (OperatingStatus.PERIPH_MOTOR_RIGHT, '右电机'),
-    (OperatingStatus.PERIPH_RESERVED, '预留'),
+    (OperatingStatus.PERIPH_EEPROM, 'EEPROM'),
 )
 
 _ONLINE_STYLE = 'color: #1b8a1b; font-weight: bold;'

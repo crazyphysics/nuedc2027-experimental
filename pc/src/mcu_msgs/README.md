@@ -42,7 +42,7 @@
 | `PERIPH_COMM_SPP` | 8 | 蓝牙 SPP 通信 |
 | `PERIPH_MOTOR_LEFT` | 16 | 左电机 |
 | `PERIPH_MOTOR_RIGHT` | 32 | 右电机 |
-| `PERIPH_RESERVED` | 64 | 预留 |
+| `PERIPH_EEPROM` | 64 | EEPROM（MAGIC 自检通过） |
 
 ### McuState.msg
 

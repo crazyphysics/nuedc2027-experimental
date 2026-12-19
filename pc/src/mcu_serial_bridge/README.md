@@ -6,7 +6,8 @@
 ## 功能
 
 - 8N1、无流控、非阻塞 termios 读取串口。
-- 解析协议上行帧 `MotionSensing` (0x02) 与 `OperatingStatus` (0x03)，原始整数换算为国际单位制（`×1e-3`）。
+- 解析协议上行帧 `MotionSensing` (0x02) 与 `OperatingStatus` (0x03)，载荷物理量直接为国际单位制 `float`（m/s、m/s²、rad/s）。
+- `OperatingStatus.periph_status` bit6 表示 EEPROM MAGIC 自检是否通过，详见 `docs/protocol.md`。
 - 在线（`timeout_ms` 内收到有效上行帧）时以 `publish_rate_hz`（默认 100 Hz）发布 `/mcu_state`。
 - 离线时以 `offline_publish_rate_hz`（默认 1 Hz）发布 `online=false`、其余字段清零的消息。
 - 串口打开失败或读取报错后每 1 秒重试同一配置设备，不回退到其他串口。
@@ -64,6 +65,8 @@ ros2 run mcu_serial_bridge mcu_serial_bridge_node --ros-args \
 ```
 mcu_serial_bridge/
 ├── CMakeLists.txt
+├── docs/
+│   └── protocol.md              # 上位机协议说明（共享协议文档副本）
 ├── package.xml
 ├── config/
 │   └── mcu_serial_bridge.yaml   # 节点参数

@@ -21,4 +21,4 @@ uint8 PERIPH_COMM1 = 4           # bit2: 通信口 1
 uint8 PERIPH_COMM_SPP = 8        # bit3: 蓝牙 SPP 通信
 uint8 PERIPH_MOTOR_LEFT = 16     # bit4: 左电机
 uint8 PERIPH_MOTOR_RIGHT = 32    # bit5: 右电机
-uint8 PERIPH_RESERVED = 64       # bit6: 预留
+uint8 PERIPH_EEPROM = 64         # bit6: EEPROM (MAGIC 自检通过)

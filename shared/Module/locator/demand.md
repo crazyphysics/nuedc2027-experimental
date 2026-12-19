@@ -1,0 +1,3 @@
+阅读kalman.md基于eigen库写代码。要求分层次模块化，卡尔曼数学运算单独写入kalman/目录，里面不涉及传感器读取或其他与数学运算无关的东西，仅可依赖eigen和cpp库。再写sensor/目录，里面是读取传感器的包装，可以用空函数或函数指针或其他支持接入真模块的方式，不要自行瞎写。再写position/目录，核心平面定位库，这里可以使用sensor目录和kalman目录的库，把传感器数据进行卡尔曼滤波数据融合。
+所有库都不得有具体的硬件依赖，不得有任何动态分配，不得有ros或其他平台依赖。编码用allman风格，google style，可以参考 `/media/lyh/Data/Users/Desktop/ROBOCON/2027Robot/User/Module/Leg` 目录下的命名风格。
+不要直接写代码，先写一份计划到该目录下，再让我审阅这个计划，相当于claude code改成计划模式，但是计划要显式放到该目录并不要删除

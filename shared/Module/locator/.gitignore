@@ -1,0 +1,8 @@
+.vscode/
+.idea/
+.venv/
+.cache/
+
+build/
+log/
+__pycache__/

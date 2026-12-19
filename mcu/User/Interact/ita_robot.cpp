@@ -132,7 +132,7 @@ Robot::Robot(drv::Led &status_led)
       chassis_(motor_a, motor_b, encoder_e1, encoder_e2, mechanical_),
       crsf_(uart_ble),
       minipc_(uart3),
-      imu_(imu),
+      imu_module_(imu),
       midi_(buzzer),
       status_led_(status_led)
 {
@@ -173,7 +173,8 @@ void Robot::Init()
     imu_config.gyro_fs = dev::ICM42670::GyroFullScale::kDps1000;
     imu_config.accel_fs = dev::ICM42670::AccelFullScale::kG4;
     imu_config.odr = dev::ICM42670::OutputDataRate::kHz100;
-    imu_.Init(imu_config);
+    // 包含设备初始化与上电陀螺仪零偏校准, 期间需保持静止
+    imu_module_.Init(imu_config);
 
     uart_comm_parser_ = proto::StreamParser{};
 
@@ -183,7 +184,8 @@ void Robot::Init()
     }
 
     // 开机自检
-    // if(SeltTest())
+    // bool self_test_res = SelfTest();
+    // if(self_test_res)
     {
         inited_ = true;
     }
@@ -203,22 +205,19 @@ void Robot::Init()
 
 void Robot::TaskLoop()
 {
-    // 阻塞读取 IMU, 8 MHz 下 15 字节约 15 us
-    imu_.Read();
-
     // 轮询 UART3 DMA 已接收的数据
     minipc_.TaskLoop();
 
-    // 取最新一帧缓存供定时中断上报, 关中断避免结构体拷贝被中断打断
-    dev::ICM42670::Data sample{};
-    if (imu_.GetData(sample))
+    const uint32_t now_ms = static_cast<uint32_t>(SysTick_GetCurrentTimeMs());
+
+    // IMU 业务层负责按 100 Hz 读取设备并更新校准/滤波结果
+    if (imu_module_.TaskLoop())
     {
         drv::IrqGuard guard;
-        imu_sample_ = sample;
+        imu_sample_ = imu_module_.GetData();
     }
 
     // 电池每 100 ms 采样一次, ADC 阻塞时间很短
-    const uint32_t now_ms = static_cast<uint32_t>(SysTick_GetCurrentTimeMs());
     if (static_cast<uint32_t>(now_ms - battery_last_ms_) >= 100u)
     {
         battery_last_ms_ = now_ms;
@@ -539,7 +538,7 @@ void Robot::SendTelemetry()
     // 外设状态: IMU 按最近一次读写状态, 电机已初始化, UART3/MiniPC 为当前通信口
     status.periph_status = proto::kPeriphMotorLeft | proto::kPeriphMotorRight |
                            proto::kPeriphComm0;
-    if (imu_.GetStatus() == dev::ICM42670::Status::kOk)
+    if (imu_module_.IsDeviceOk())
     {
         status.periph_status |= proto::kPeriphImu;
     }

@@ -15,6 +15,7 @@
 #include "dev_midi.h"
 #include "drv_led.h"
 #include "mod_chassis.h"
+#include "mod_imu.h"
 #include "mod_minipc.h"
 #include "protocol.h"
 
@@ -84,8 +85,8 @@ private:
     mod::Chassis chassis_;
     dev::Crsf crsf_;                     // UART_BLE 上的 CRSF 接收机
     mod::Minipc minipc_;                 // UART3(USB 串口) 上的 MiniPC 链路
-    dev::ICM42670 &imu_;
-    dev::ICM42670::Data imu_sample_{};   // 最近一帧 IMU 数据, 主循环写入, 定时中断读取
+    mod::Imu imu_module_;                // IMU 零偏校准与滤波业务层
+    dev::ICM42670::Data imu_sample_{};   // 最近一帧处理后的 IMU 数据, 主循环写入, 定时中断读取
     dev::Battery battery_;               // 电池电压采样
     uint8_t battery_level_ = 0;          // 最近一次电量百分比, 主循环写入, 定时中断读取
     uint32_t battery_last_ms_ = 0;       // 上次电池采样时间, ms

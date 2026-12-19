@@ -10,12 +10,12 @@ CMD_VEL_TOPIC = '/cmd_vel'
 MCU_STATE_TOPIC = '/mcu_state'
 LINEAR_SPEED = 0.3      # 前后最大速度 m/s
 LATERAL_SPEED = 1.1     # 左右最大速度 m/s (二轮未使用, 保留与滑块表一致)
-ANGULAR_SPEED = 4.0     # 偏航最大角速度 rad/s
+ANGULAR_SPEED = 3.0     # 偏航最大角速度 rad/s
 LINEAR_ACCEL = 0.7      # 前后加速度 m/s²
 LINEAR_DECEL = 1.4      # 前后减速度 m/s²
 LATERAL_ACCEL = 1.2     # 左右加速度 m/s²
 LATERAL_DECEL = 2.6     # 左右减速度 m/s²
-ANGULAR_ACCEL = 6.0     # 偏航角加速度 rad/s²
+ANGULAR_ACCEL = 5.0     # 偏航角加速度 rad/s²
 ANGULAR_DECEL = 10.0    # 偏航角减速度 rad/s²
 PUBLISH_RATE = 50.0     # 速度指令频率 Hz
 

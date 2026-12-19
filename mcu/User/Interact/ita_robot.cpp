@@ -126,6 +126,8 @@ Robot::Robot(drv::Led &status_led)
 
 void Robot::Init()
 {
+    inited_ = true;
+
     // 上电延时
     SysTick_DelayMs(kPowerOnDelay);
 
@@ -159,7 +161,9 @@ void Robot::Init()
     imu_config.accel_fs = dev::ICM42670::AccelFullScale::kG4;
     imu_config.odr = dev::ICM42670::OutputDataRate::kHz100;
     // 包含设备初始化与上电陀螺仪零偏校准, 期间需保持静止
-    imu_module_.Init(imu_config);
+    inited_ &= imu_module_.Init(imu_config);
+    // 检查 EEPROM 魔数
+    inited_ &= eeprom.CheckMagic();
 
     uart_comm_parser_ = proto::StreamParser{};
 
@@ -171,9 +175,9 @@ void Robot::Init()
     // 开机自检
     // bool self_test_res = SelfTest();
     // if(self_test_res)
-    {
-        inited_ = true;
-    }
+    // {
+    //     inited_ = true;
+    // }
     
     // 开机音效
     midi_.Init(240);
@@ -535,6 +539,10 @@ void Robot::SendTelemetry()
     if (imu_module_.IsDeviceOk())
     {
         status.periph_status |= proto::kPeriphImu;
+    }
+    if (eeprom.IsMagicValid())
+    {
+        status.periph_status |= proto::kPeriphEeprom;
     }
 
     const mod::ChassisVelocity &target = chassis_.GetTargetVelocity();

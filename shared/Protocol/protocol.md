@@ -53,7 +53,7 @@
 | bit3 | `kPeriphCommSpp` | 蓝牙 SPP |
 | bit4 | `kPeriphMotorLeft` | 左电机 |
 | bit5 | `kPeriphMotorRight` | 右电机 |
-| bit6 | `kPeriphReserved` | 预留 |
+| bit6 | `kPeriphEeprom` | EEPROM（MAGIC 自检通过） |
 | bit7 | — | 预留 |
 
 ## 3. 下行载荷

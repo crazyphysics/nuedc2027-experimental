@@ -26,7 +26,7 @@ constexpr uint8_t kPeriphComm1      = 1 << 2;  // bit2: 通信口 1
 constexpr uint8_t kPeriphCommSpp    = 1 << 3;  // bit3: 蓝牙 SPP 通信
 constexpr uint8_t kPeriphMotorLeft  = 1 << 4;  // bit4: 左电机
 constexpr uint8_t kPeriphMotorRight = 1 << 5;  // bit5: 右电机
-constexpr uint8_t kPeriphReserved   = 1 << 6;  // bit6: 预留
+constexpr uint8_t kPeriphEeprom     = 1 << 6;  // bit6: EEPROM
 // bit7 预留
 
 // LED 点灯测试位定义

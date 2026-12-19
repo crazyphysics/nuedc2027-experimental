@@ -1,0 +1,141 @@
+<?xml version="1.0"?>
+<robot name="mcu_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="common_properties.xacro"/>
+
+  <!-- ===================== 派生参数 ===================== -->
+  <!--
+    坐标系原点约定: base_link / base_footprint 位于两轮轴线中点 (差速底盘原地旋转中心),
+    这样旋转时车体绕轮轴中点转, 与差速运动学一致。
+    以下偏移量均为相对该原点: 车体几何中心、万向球都在轮轴前方。
+  -->
+  <!-- 两轮轴线在 base_link 的 x=0 处 -->
+  <xacro:property name="wheel_x" value="0.0"/>
+  <!-- 底盘几何中心在轮轴前方的距离 = 原后置偏移 + 半车长 -->
+  <xacro:property name="chassis_x" value="${chassis_length / 2 - wheel_x_from_rear}"/>
+  <!-- 地面在 wheel_z_offset - wheel_radius; 万向球直径 = 底盘底面到地面距离 -->
+  <xacro:property name="caster_radius" value="${(wheel_radius - wheel_z_offset) / 2}"/>
+  <!-- 万向球相对轮轴中点的 x (原前方偏移减去原轮轴位置) -->
+  <xacro:property name="caster_x" value="${chassis_length - caster_x_from_front - wheel_x_from_rear}"/>
+  <!-- base_link 原点 (底盘底面) 到地面的高度 -->
+  <xacro:property name="base_height" value="${wheel_radius - wheel_z_offset}"/>
+
+  <!-- ===================== 材质 ===================== -->
+  <material name="chassis_color">
+    <color rgba="0.2 0.4 0.8 1.0"/>
+  </material>
+  <material name="wheel_color">
+    <color rgba="0.1 0.1 0.1 1.0"/>
+  </material>
+  <material name="caster_color">
+    <color rgba="0.7 0.7 0.7 1.0"/>
+  </material>
+
+  <!-- ===================== 基准坐标系: 轮轴中点在地面的投影 (REP-105) ===================== -->
+  <link name="base_footprint"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${base_height}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== 底盘 (几何中心在轮轴前方 chassis_x 处) ===================== -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="${chassis_x} 0 ${chassis_height / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="chassis_color"/>
+    </visual>
+    <collision>
+      <origin xyz="${chassis_x} 0 ${chassis_height / 2}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="${chassis_x} 0 ${chassis_height / 2}" rpy="0 0 0"/>
+      <mass value="${chassis_mass}"/>
+      <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+    </inertial>
+  </link>
+
+  <!-- ===================== 轮子 ===================== -->
+  <!-- side: +1 左轮, -1 右轮 -->
+  <xacro:macro name="wheel" params="name side">
+    <link name="${name}_wheel_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="wheel_color"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi / 2} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0 0 0" rpy="${pi / 2} 0 0"/>
+        <mass value="${wheel_mass}"/>
+        <xacro:cylinder_inertia m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+      </inertial>
+    </link>
+
+    <joint name="${name}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_wheel_link"/>
+      <origin xyz="${wheel_x} ${side * wheel_y_offset} ${wheel_z_offset}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="${wheel_joint_effort}" velocity="${wheel_joint_velocity}"/>
+      <dynamics damping="${wheel_joint_damping}" friction="0.0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel name="left" side="1"/>
+  <xacro:wheel name="right" side="-1"/>
+
+  <!-- ===================== 万向球 (固定, 无摩擦) ===================== -->
+  <link name="caster_link">
+    <visual>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+      <material name="caster_color"/>
+    </visual>
+    <collision>
+      <geometry>
+        <sphere radius="${caster_radius}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <mass value="${caster_mass}"/>
+      <xacro:sphere_inertia m="${caster_mass}" r="${caster_radius}"/>
+    </inertial>
+  </link>
+
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster_link"/>
+    <origin xyz="${caster_x} 0 ${-caster_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== IMU (底盘顶面, 两轮中点即轮轴正上方) ===================== -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.005"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 ${chassis_height}" rpy="0 0 0"/>
+  </joint>
+
+</robot>

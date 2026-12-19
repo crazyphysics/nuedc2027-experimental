@@ -124,6 +124,9 @@ class MainWindow(QMainWindow):
         else:
             # stop 内部会 clear 并按斜坡回零, 但发布回调在未启用时会丢弃
             self._teleop.stop()
+            # 关闭速度控制时立即补发一帧零速, 之后不再发布
+            self._node.publish_twist(0.0, 0.0, 0.0)
+            self.show_velocity(0.0, 0.0, 0.0)
 
     def _on_parameters_changed(self, values):
         """滑块变化: 立即下发给运行中的遥控层, 稍后再写回 common.py。"""

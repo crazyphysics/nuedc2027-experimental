@@ -58,14 +58,14 @@ constexpr Robot::RemoteSource kRemoteSource = Robot::RemoteSource::kMiniPc; // �
 
 **MiniPC 路径**（`kMiniPc`）
 - 串口：UART3（PB12/PB13，板载 CH340，115200 8N1），`Robot::Init()` 中 `minipc_.Init()`（仅 `kChassisMode != kDebug`）；
-- 协议：`../shared/Protocol/protocol.h` 的帧格式，只处理 `FrameType::kControlCommand`（payload：`int16 linear_velocity` mm/s、`int16 angular_velocity` mrad/s）；
+- 协议：`../shared/Protocol/protocol.h` 的帧格式，只处理 `FrameType::kControlCommand`（payload：`float linear_velocity` m/s、`float angular_velocity` rad/s）；
 - 每 10 ms 调用 `minipc_.TimerAliveCallback(dt_s)`，500 ms 无新有效命令判离线；
 - 归一化换算：
 
 ```cpp
 const mod::Chassis::Limit &limit = chassis_.GetLimit();
-linear_command  = (command.linear_velocity / 1000.0f)  / limit.max_linear_velocity;
-angular_command = (command.angular_velocity / 1000.0f) / limit.max_angular_velocity;
+linear_command  = command.linear_velocity / limit.max_linear_velocity;
+angular_command = command.angular_velocity / limit.max_angular_velocity;
 ```
 
 - 失联/离线：`chassis_.SetTarget(0, 0)` 且 `status_led_.Off()`；在线：`status_led_.On()` 且下发目标；
@@ -78,7 +78,7 @@ angular_command = (command.angular_velocity / 1000.0f) / limit.max_angular_veloc
 - **MiniPC 独立实现**：与 `mod_bluetooth` 复制实现（不抽基类、不共享），符合用户要求；路径放进已有 `User/Module/MiniPC/`。
 - **UART 分配**：CRSF 用 `UART_BLE`（420000，SysConfig 已改）；MiniPC 用 USB 串口 `UART3`（115200，CH340 已实测回显）；`UART_COMM` 保留给 LedTest 协议解析。
 - **调试模式冲突处理**：`kDebug` 时 UART3 归调试命令行（RX 回调单实例），跳过 `minipc_.Init()`；CRSF 与调试 CLI 可共存（不同 UART）。
-- **协议单位换算**：MiniPC 下发物理量 mm/s、mrad/s，经 `Chassis::GetLimit()` 归一化后送入 `Chassis::SetTarget`（该接口为 -1~+1）。
+- **协议单位换算**：MiniPC 直接下发国际单位制 m/s、rad/s，经 `Chassis::GetLimit()` 归一化后送入 `Chassis::SetTarget`（该接口为 -1~+1）。
 - **存活检测**：MiniPC 完全仿照蓝牙模块（`command_count_` 计数喂狗，`alive_s_ > 0.5 s` 离线）；CRSF 使用其内部帧计数 + `TimerAliveCallback`。
 - **已否决方案**：
   - 复用 `mod_bluetooth` 或抽公共串口控制基类（用户明确要求分开写）；

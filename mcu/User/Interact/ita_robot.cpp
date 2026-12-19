@@ -36,6 +36,9 @@ namespace
 
 constexpr uint32_t kPowerOnDelay = 1000;
 
+// 电池电量低于该百分比时认为电机异常, 拒绝速度目标
+constexpr uint8_t kBatteryLowLevel = 10;
+
 // 底盘模式: 调 PID 时改为 mod::Chassis::Mode::kDebug
 constexpr mod::Chassis::Mode kChassisMode = mod::Chassis::Mode::kNormal;
 
@@ -104,24 +107,6 @@ int32_t ToMilli(float value)
                            : static_cast<int32_t>(value * 1000.0f - 0.5f);
 }
 
-/**
- * @brief 浮点物理量转为协议 int16 千分之一单位并限幅
- * @param value 物理量, 如 m/s 或 m/s^2
- * @return 千分之一单位值, 范围 -32767 ~ 32767
- */
-int16_t ToInt16Milli(float value)
-{
-    const int32_t milli = ToMilli(value);
-    if (milli > 32767)
-    {
-        return 32767;
-    }
-    if (milli < -32767)
-    {
-        return -32767;
-    }
-    return static_cast<int16_t>(milli);
-}
 
 } // namespace
 
@@ -168,7 +153,7 @@ void Robot::Init()
         minipc_.Init();
     }
 
-    // 协议 int16 上限约 ±3.34 g / ±1877 dps, 量程取 ±4 g / ±1000 dps
+    // 量程取 ±4 g / ±1000 dps
     dev::ICM42670::Configuration imu_config{};
     imu_config.gyro_fs = dev::ICM42670::GyroFullScale::kDps1000;
     imu_config.accel_fs = dev::ICM42670::AccelFullScale::kG4;
@@ -475,14 +460,12 @@ void Robot::TimCalculatePeriodElapsedCallback(float dt_s)
         {
             const proto::ControlCommand command = minipc_.GetControlCommand();
             const mod::Chassis::Limit &limit = chassis_.GetLimit();
-            // 协议单位 mm/s、mrad/s -> 物理 m/s、rad/s -> 归一化到 Limit
+            // 协议直接使用国际单位制 m/s、rad/s -> 归一化到 Limit
             linear_command = (limit.max_linear_velocity > 0.0f)
-                                 ? (static_cast<float>(command.linear_velocity) / 1000.0f) /
-                                       limit.max_linear_velocity
+                                 ? command.linear_velocity / limit.max_linear_velocity
                                  : 0.0f;
             angular_command = (limit.max_angular_velocity > 0.0f)
-                                  ? (static_cast<float>(command.angular_velocity) / 1000.0f) /
-                                        limit.max_angular_velocity
+                                  ? command.angular_velocity / limit.max_angular_velocity
                                   : 0.0f;
         }
     }
@@ -496,7 +479,15 @@ void Robot::TimCalculatePeriodElapsedCallback(float dt_s)
     else
     {
         status_led_.On();
-        chassis_.SetTarget(linear_command, angular_command);
+        if (battery_level_ < kBatteryLowLevel)
+        {
+            // 低电量: 拒绝速度目标, 目标清零
+            chassis_.SetTarget(0.0f, 0.0f);
+        }
+        else
+        {
+            chassis_.SetTarget(linear_command, angular_command);
+        }
     }
 
     chassis_.TimerUpdateCallback(dt_s);
@@ -521,31 +512,34 @@ void Robot::TimCalculatePeriodElapsedCallback(float dt_s)
 void Robot::SendTelemetry()
 {
     proto::MotionSensing motion{};
-    motion.encoder_left_velocity = ToInt16Milli(chassis_.GetLeftWheelVelocity());
-    motion.encoder_right_velocity = ToInt16Milli(chassis_.GetRightWheelVelocity());
-    motion.imu_accel_x = ToInt16Milli(imu_sample_.ax);
-    motion.imu_accel_y = ToInt16Milli(imu_sample_.ay);
-    motion.imu_accel_z = ToInt16Milli(imu_sample_.az);
-    motion.imu_gyro_x = ToInt16Milli(imu_sample_.gx);
-    motion.imu_gyro_y = ToInt16Milli(imu_sample_.gy);
-    motion.imu_gyro_z = ToInt16Milli(imu_sample_.gz);
+    motion.encoder_left_velocity = chassis_.GetLeftWheelVelocity();
+    motion.encoder_right_velocity = chassis_.GetRightWheelVelocity();
+    motion.imu_accel_x = imu_sample_.ax;
+    motion.imu_accel_y = imu_sample_.ay;
+    motion.imu_accel_z = imu_sample_.az;
+    motion.imu_gyro_x = imu_sample_.gx;
+    motion.imu_gyro_y = imu_sample_.gy;
+    motion.imu_gyro_z = imu_sample_.gz;
 
     proto::OperatingStatus status{};
     status.battery_level = battery_level_;
     status.track_status = 0;    // 未实现循迹
     status.running_status = 0;  // 语义未定义
 
-    // 外设状态: IMU 按最近一次读写状态, 电机已初始化, UART3/MiniPC 为当前通信口
-    status.periph_status = proto::kPeriphMotorLeft | proto::kPeriphMotorRight |
-                           proto::kPeriphComm0;
+    // 外设状态: IMU 按最近一次读写状态, 电机在电量正常时认为正常, UART3/MiniPC 为当前通信口
+    status.periph_status = proto::kPeriphComm0;
+    if (battery_level_ >= kBatteryLowLevel)
+    {
+        status.periph_status |= proto::kPeriphMotorLeft | proto::kPeriphMotorRight;
+    }
     if (imu_module_.IsDeviceOk())
     {
         status.periph_status |= proto::kPeriphImu;
     }
 
     const mod::ChassisVelocity &target = chassis_.GetTargetVelocity();
-    status.target_linear_velocity = ToInt16Milli(target.linear);
-    status.target_angular_velocity = ToInt16Milli(target.angular);
+    status.target_linear_velocity = target.linear;
+    status.target_angular_velocity = target.angular;
 
     minipc_.SendTelemetry(motion, status);
 }

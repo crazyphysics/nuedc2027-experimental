@@ -1,6 +1,6 @@
 # proto — 车上下位机通信协议
 
-点对点、双向、定长帧的轻量协议库。核心只依赖固定宽度整数与 `memcpy`，
+点对点、双向、定长帧的轻量协议库。核心只依赖固定宽度整数、32 位浮点与 `memcpy`，
 不使用动态内存、异常、RTTI，可同时用 g++ 与 `arm-none-eabi-g++` 编译。
 
 ```
@@ -36,9 +36,9 @@
 
 | 值 | 枚举 | 方向 | 载荷 |
 |---|---|---|---|
-| 0x01 | `FrameType::kControlCommand` | 下行（上位机 → 下位机） | `ControlCommand`（4 B） |
-| 0x02 | `FrameType::kMotionSensing` | 上行（下位机 → 上位机） | `MotionSensing`（16 B） |
-| 0x03 | `FrameType::kOperatingStatus` | 上行 | `OperatingStatus`（8 B） |
+| 0x01 | `FrameType::kControlCommand` | 下行（上位机 → 下位机） | `ControlCommand`（8 B） |
+| 0x02 | `FrameType::kMotionSensing` | 上行（下位机 → 上位机） | `MotionSensing`（32 B） |
+| 0x03 | `FrameType::kOperatingStatus` | 上行 | `OperatingStatus`（12 B） |
 | 0x04 | `FrameType::kQueryRequest` | 下行 | 待定 |
 | 0x05 | `FrameType::kQueryResponse` | 上行 | 待定 |
 | 0x06 | `FrameType::kParamSetter` | 下行 | 待定 |
@@ -117,7 +117,7 @@ size_t EncodeFrame(const uint8_t* frame, size_t frame_length,
 
 注意：
 
-- `PackFrame` 的 `payload` 是**业务载荷**，例如结构体 `memcpy` 出来的 4 / 8 / 16 字节；
+- `PackFrame` 的 `payload` 是**业务载荷**，例如结构体 `memcpy` 出来的 8 / 12 / 32 字节；
   不是带 `A5` / `5A` 的整帧，也不是 `SerializeFrame` 的输出。
 - `out` 不得与 `payload` 指向同一块内存。`PackFrame` 内部先写 `out[0]`、`out[1]`，
   再 `memcpy`，重叠时会把已经改写的字节当载荷拷进去。
@@ -146,13 +146,13 @@ bool DeserializePayload(const uint8_t* payload, uint8_t length, T* message);
 
 ```cpp
 proto::ControlCommand cmd{};
-cmd.linear_velocity = 500;
-cmd.angular_velocity = 200;
+cmd.linear_velocity = 0.5f;      // m/s
+cmd.angular_velocity = 0.2f;     // rad/s
 
 uint8_t wire[proto::kMaxWireSize];
 const size_t n = proto::SerializeFrame(
     proto::FrameType::kControlCommand, cmd, wire, sizeof(wire));
-// n == 10，wire 已经是 A5 01 04 ... 5A，直接发送即可
+// n == 14，wire 已经是 A5 01 08 ... 5A，直接发送即可
 uart.TransmitAdd(wire, static_cast<uint16_t>(n));
 ```
 
@@ -236,9 +236,9 @@ g_parser.Feed(data, length,
 #### 性能与带宽
 
 - 115200 8N1 ≈ 11.5 kB/s；100 Hz 周期 10 ms，每周期约 115 B 配额。
-- 按本协议，下行 `ControlCommand` 10 B、上行 `MotionSensing` 22 B + `OperatingStatus` 14 B，
-  双向合计约 46 B/周期（≈4.6 kB/s），约占带宽 40%；单帧最长约 1.9 ms 发完，
-  远小于 10 ms 周期。
+- 按本协议，下行 `ControlCommand` 14 B（8 B payload）、上行 `MotionSensing` 38 B（32 B payload）
+  + `OperatingStatus` 18 B（12 B payload），双向合计 70 B/周期（≈7.0 kB/s），约占带宽 61%；
+  单帧最长 38 B，约 3.3 ms 发完，仍小于 10 ms 周期。
 - 解析器无动态分配、无锁、时间有上界；批量接口避免了调用方自己的逐字节循环。
   真正的瓶颈通常是回调里的 `printf` 等阻塞 I/O，应移到缓冲后统一输出。
 
@@ -250,8 +250,8 @@ g_parser.Feed(data, length,
 
 ```cpp
 proto::ControlCommand cmd{};
-cmd.linear_velocity = 500;      // mm/s
-cmd.angular_velocity = 200;     // mrad/s
+cmd.linear_velocity = 0.5f;     // m/s
+cmd.angular_velocity = 0.2f;    // rad/s
 
 uint8_t wire[proto::kMaxWireSize];
 const size_t n = proto::SerializeFrame(
@@ -308,22 +308,23 @@ void OnRx(uint8_t* data, uint16_t length)
 
 ## 5. 业务结构体
 
-所有结构体均为 1 字节对齐、小端，缩放系数 1 LSB。
+所有结构体均为 1 字节对齐、小端字节序；物理量直接使用 IEEE 754 单精度浮点
+（binary32，4 字节），单位统一为国际单位制，不再使用定点缩放。
 
-### `MotionSensing`（16 B，上行）
+### `MotionSensing`（32 B，上行）
 
 | 字段 | 类型 | 单位 |
 |---|---|---|
-| `encoder_left_velocity` | `int16_t` | mm/s，左编码器速度 |
-| `encoder_right_velocity` | `int16_t` | mm/s，右编码器速度 |
-| `imu_accel_x` | `int16_t` | mm/s²，IMU 加速度 X |
-| `imu_accel_y` | `int16_t` | mm/s²，IMU 加速度 Y |
-| `imu_accel_z` | `int16_t` | mm/s²，IMU 加速度 Z |
-| `imu_gyro_x` | `int16_t` | mrad/s，IMU 角速度 X |
-| `imu_gyro_y` | `int16_t` | mrad/s，IMU 角速度 Y |
-| `imu_gyro_z` | `int16_t` | mrad/s，IMU 角速度 Z |
+| `encoder_left_velocity` | `float` | m/s，左编码器线速度 |
+| `encoder_right_velocity` | `float` | m/s，右编码器线速度 |
+| `imu_accel_x` | `float` | m/s²，IMU 加速度 X |
+| `imu_accel_y` | `float` | m/s²，IMU 加速度 Y |
+| `imu_accel_z` | `float` | m/s²，IMU 加速度 Z |
+| `imu_gyro_x` | `float` | rad/s，IMU 角速度 X |
+| `imu_gyro_y` | `float` | rad/s，IMU 角速度 Y |
+| `imu_gyro_z` | `float` | rad/s，IMU 角速度 Z |
 
-### `OperatingStatus`（8 B，上行）
+### `OperatingStatus`（12 B，上行）
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -331,8 +332,8 @@ void OnRx(uint8_t* data, uint16_t length)
 | `track_status` | `uint8_t` | 循迹状态，语义由上层定义 |
 | `periph_status` | `uint8_t` | 外设状态位，见下表 |
 | `running_status` | `uint8_t` | 运行状态，语义由上层定义 |
-| `target_linear_velocity` | `int16_t` | mm/s，目标线速度 |
-| `target_angular_velocity` | `int16_t` | mrad/s，目标角速度 |
+| `target_linear_velocity` | `float` | m/s，目标线速度 |
+| `target_angular_velocity` | `float` | rad/s，目标角速度 |
 
 `periph_status` 位定义（置 1 表示对应外设正常）：
 
@@ -347,17 +348,18 @@ void OnRx(uint8_t* data, uint16_t length)
 | bit6 | `kPeriphReserved` | 预留 |
 | bit7 | — | 预留 |
 
-### `ControlCommand`（4 B，下行）
+### `ControlCommand`（8 B，下行）
 
 | 字段 | 类型 | 单位 |
 |---|---|---|
-| `linear_velocity` | `int16_t` | mm/s，目标线速度 |
-| `angular_velocity` | `int16_t` | mrad/s，目标角速度 |
+| `linear_velocity` | `float` | m/s，目标线速度 |
+| `angular_velocity` | `float` | rad/s，目标角速度 |
 
-固定向量（`ControlCommand{linear_velocity=1, angular_velocity=2}`）：
+固定向量（`ControlCommand{linear_velocity=1.0f, angular_velocity=2.0f}`）：
+`1.0f` 为 `00 00 80 3F`，`2.0f` 为 `00 00 00 40`（小端 binary32）。
 
 ```
-A5 01 04 01 00 02 00 F0 96 5A
+A5 01 08 00 00 80 3F 00 00 00 40 4C 37 5A
 ```
 
 ---
@@ -365,7 +367,9 @@ A5 01 04 01 00 02 00 F0 96 5A
 ## 6. 约束与注意
 
 - **小端**：`frame.h` 内含 `static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)`。
-- **1 字节对齐**：业务结构体使用 `#pragma pack(push, 1)` / `pop`，并固化 `sizeof` / `offsetof`。
+- **1 字节对齐**：业务结构体使用 `#pragma pack(push, 1)` / `pop`，并固化 `sizeof` / `offsetof` / `sizeof(float) == 4`。
+- **浮点格式**：所有 `float` 字段为 IEEE 754 binary32 小端，直接按内存字节 `memcpy` 到线上；
+  不支持非 IEEE 754 平台，也不做舍入或限幅。
 - **无转义**：payload 中出现 `0xA5/0x5A` 是合法的；依靠 `length` 定界。
 - **无超时检测**：本库不提供超时判断，由上层按 2 ms 周期自行实现。
 - **无动态内存**：发送路径使用栈上 `kMaxFrameSize` 缓冲；解析器为固定大小对象。

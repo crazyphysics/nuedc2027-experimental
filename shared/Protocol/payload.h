@@ -5,8 +5,8 @@
 * @brief 车上下位机业务载荷结构体
 *
 * 所有结构体按 1 字节对齐, 字段顺序即线上字节顺序(小端)。
-* 缩放系数均为 1 LSB: 线速度/编码器速度单位为 mm/s,
-* 角速度单位为 mrad/s, 加速度单位为 mm/s^2。
+* 物理量直接使用 IEEE 754 单精度浮点(binary32)传输, 单位统一为国际单位制:
+* 线速度/编码器速度 m/s, 角速度 rad/s, 加速度 m/s^2。
 */
 #ifndef PAYLOAD_H
 #define PAYLOAD_H
@@ -39,22 +39,22 @@ constexpr uint8_t kLedTestUartSpp   = 1 << 4;  // bit4:
 #pragma pack(push, 1)
 
 /**
- * @brief 上行: 运动传感数据, 16 B
+ * @brief 上行: 运动传感数据, 32 B
  */
 struct MotionSensing
 {
-    int16_t encoder_left_velocity;   // 左编码器速度, mm/s
-    int16_t encoder_right_velocity;  // 右编码器速度, mm/s
-    int16_t imu_accel_x;             // IMU 加速度 X, mm/s^2
-    int16_t imu_accel_y;             // IMU 加速度 Y, mm/s^2
-    int16_t imu_accel_z;             // IMU 加速度 Z, mm/s^2
-    int16_t imu_gyro_x;              // IMU 角速度 X, mrad/s
-    int16_t imu_gyro_y;              // IMU 角速度 Y, mrad/s
-    int16_t imu_gyro_z;              // IMU 角速度 Z, mrad/s
+    float encoder_left_velocity;   // 左编码器速度, m/s
+    float encoder_right_velocity;  // 右编码器速度, m/s
+    float imu_accel_x;             // IMU 加速度 X, m/s^2
+    float imu_accel_y;             // IMU 加速度 Y, m/s^2
+    float imu_accel_z;             // IMU 加速度 Z, m/s^2
+    float imu_gyro_x;              // IMU 角速度 X, rad/s
+    float imu_gyro_y;              // IMU 角速度 Y, rad/s
+    float imu_gyro_z;              // IMU 角速度 Z, rad/s
 };
 
 /**
- * @brief 上行: 运行状态, 8 B
+ * @brief 上行: 运行状态, 12 B
  */
 struct OperatingStatus
 {
@@ -62,17 +62,17 @@ struct OperatingStatus
     uint8_t track_status;             // 循迹状态, 语义由上层定义
     uint8_t periph_status;            // 外设状态, kPeriph* 位或
     uint8_t running_status;           // 运行状态, 语义由上层定义
-    int16_t target_linear_velocity;   // 目标线速度, mm/s
-    int16_t target_angular_velocity;  // 目标角速度, mrad/s
+    float target_linear_velocity;     // 目标线速度, m/s
+    float target_angular_velocity;    // 目标角速度, rad/s
 };
 
 /**
- * @brief 下行: 控制指令, 4 B
+ * @brief 下行: 控制指令, 8 B
  */
 struct ControlCommand
 {
-    int16_t linear_velocity;   // 目标线速度, mm/s
-    int16_t angular_velocity;  // 目标角速度, mrad/s
+    float linear_velocity;   // 目标线速度, m/s
+    float angular_velocity;  // 目标角速度, rad/s
 };
 
 /**
@@ -85,13 +85,14 @@ struct LedTest
 
 #pragma pack(pop)
 
-static_assert(sizeof(MotionSensing) == 16, "MotionSensing layout changed");
-static_assert(sizeof(OperatingStatus) == 8, "OperatingStatus layout changed");
+static_assert(sizeof(float) == 4, "payload requires 32-bit IEEE 754 float");
+static_assert(sizeof(MotionSensing) == 32, "MotionSensing layout changed");
+static_assert(sizeof(OperatingStatus) == 12, "OperatingStatus layout changed");
 static_assert(offsetof(OperatingStatus, target_linear_velocity) == 4,
               "OperatingStatus layout changed");
-static_assert(offsetof(OperatingStatus, target_angular_velocity) == 6,
+static_assert(offsetof(OperatingStatus, target_angular_velocity) == 8,
               "OperatingStatus layout changed");
-static_assert(sizeof(ControlCommand) == 4, "ControlCommand layout changed");
+static_assert(sizeof(ControlCommand) == 8, "ControlCommand layout changed");
 static_assert(sizeof(LedTest) == 1, "LedTest layout changed");
 
 static_assert(sizeof(MotionSensing) <= kMaxPayloadSize,

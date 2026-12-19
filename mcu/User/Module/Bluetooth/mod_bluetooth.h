@@ -25,7 +25,7 @@ public:
     void Init();
 
     // 最近一次成功解析的控制指令, 未收到过时为全 0
-    // linear_velocity: mm/s, angular_velocity: mrad/s
+    // linear_velocity: m/s, angular_velocity: rad/s
     proto::ControlCommand GetControlCommand() const;
 
     // 发送一帧运行状态; 内部序列化并用 TransmitAdd 异步发送

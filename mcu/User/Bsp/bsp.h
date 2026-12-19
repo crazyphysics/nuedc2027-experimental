@@ -18,7 +18,7 @@
  *      PB0  / PB1    电机 PWM,     TIMA1 C0/C1
  *      PA2 / PA31 / PA30 / PA29  QEI, E1A/E1B/E2A/E2B
  *
- * 说明: 电机与编码器由 BSP 创建并接好中断; 巡线、ADC、EEPROM 暂无对应驱动类。
+ * 说明: 电机与编码器由 BSP 创建并接好中断; 巡线暂无对应驱动类。
  */
 #ifndef BSP_H
 #define BSP_H
@@ -28,9 +28,11 @@
 #include "drv_led.h"
 #include "drv_spi.h"
 #include "drv_uart.h"
+#include "drv_i2c.h"
 #include "dev_icm42670.h"
 #include "dev_motor.h"
 #include "dev_qei.h"
+#include "dev_eeprom.h"
 
 /**
  * @brief 板级初始化, 初始化本文件里所有外设对象并启动 1 ms 节拍
@@ -110,6 +112,13 @@ extern dev::ICM42670 imu;
 // 新板电机驱动板无 STBY
 extern dev::At8236 motor_a;
 extern dev::At8236 motor_b;
+
+/**
+ * I2C EEPROM: PA10(SDA)/PA11(SCL), 400 kHz, 内部上拉
+ * eeprom 的前 32 字节保留, 应用数据从偏移 32 开始
+ */
+extern drv::I2c i2c_eeprom;
+extern dev::Eeprom eeprom;
 
 // 正交编码器, 由 Exti 回调更新计数
 // encoder_e1: E1A = PA2,  E1B = PA31

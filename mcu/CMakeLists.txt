@@ -67,10 +67,12 @@ target_sources(${PROJECT_NAME} PRIVATE
   User/Driver/drv_buzzer.cpp
   User/Driver/drv_uart.cpp
   User/Driver/drv_spi.cpp
+  User/Driver/drv_i2c.cpp
   User/Driver/drv_it_bridge.cpp
   User/Bsp/bsp.cpp
   User/Device/dev_motor.cpp
   User/Device/dev_battery.cpp
+  User/Device/dev_eeprom.cpp
   User/Device/dev_music.cpp
   User/Device/dev_midi.cpp
   User/Module/Chassis/mod_chassis.cpp

@@ -90,6 +90,12 @@ dev::At8236 motor_b(PWM_MOTOR_B1_INST, GPIO_PWM_MOTOR_B1_C1_IDX,
                     PWM_MOTOR_B2_INST, GPIO_PWM_MOTOR_B2_C0_IDX);
 
 /**
+ * I2C EEPROM: PA10(SDA)/PA11(SCL), 400 kHz
+ */
+drv::I2c i2c_eeprom(I2C_EEPROM_INST);
+dev::Eeprom eeprom(i2c_eeprom);
+
+/**
  * 正交编码器
  *
  * encoder_e1: E1A = PA2,  E1B = PA31
@@ -155,6 +161,10 @@ void BspInit()
 
     // SPI 阻塞模式, 无 DMA
     spi.Init();
+
+    // I2C EEPROM 阻塞轮询 + 总 MAGIC 自检
+    i2c_eeprom.Init();
+    eeprom.CheckMagic();
 
     // UART3 / UART_COMM 使用中断收发; 实际开启接收由应用调用 SetRxModeXxx()
     uart3.Init(drv::Uart::Mode::Interrupt, drv::Uart::Mode::Interrupt);

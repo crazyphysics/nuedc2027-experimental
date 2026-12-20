@@ -1,0 +1,23 @@
+# 仿真联调一键启动参数 (由 sim_stack.launch.py 加载)
+# 只放仿真联调时的覆盖项, 主控其它控制参数仍来自 mcu_main_control.yaml
+robot_state_publisher:
+  ros__parameters:
+    use_sim_time: true
+
+mcu_main_control:
+  ros__parameters:
+    use_sim_time: true
+    # 仿真默认由主控输出 /cmd_vel; 想用 GUI 手动遥控时改为 false 并在 GUI 开启开关
+    publish_cmd_vel: true
+
+mcu_viz_node:
+  ros__parameters:
+    use_sim_time: true
+
+mcu_status_gui:
+  ros__parameters:
+    use_sim_time: true
+
+rviz2:
+  ros__parameters:
+    use_sim_time: true

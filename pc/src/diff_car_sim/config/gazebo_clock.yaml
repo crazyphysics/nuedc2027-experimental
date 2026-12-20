@@ -1,0 +1,6 @@
+# gazebo_ros_init 的参数。
+# /clock 发布率决定仿真时间粒度: 默认 10 Hz (0.1 s 粒度) 会让 100 Hz 控制循环
+# 退化到 10 Hz; 提高到 200 Hz (5 ms 粒度), 保证控制侧至少 5 ms 时间分辨率。
+gazebo:
+  ros__parameters:
+    publish_rate: 200.0

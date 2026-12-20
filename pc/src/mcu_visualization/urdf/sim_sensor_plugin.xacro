@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Gazebo Classic 传感器插件: 发布带 bias/噪声的 /mcu_state -->
+  <gazebo>
+    <plugin name="diff_car_sim_sensors" filename="libdiff_car_sim_sensors.so">
+
+      <!-- 数据来源 -->
+      <imu_link>imu_link</imu_link>
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_radius>${wheel_radius}</wheel_radius>
+      <!-- 轮距 L 与驱动插件一致, 也与 MCU wheel_track 一致 -->
+      <wheel_separation>0.15</wheel_separation>
+
+      <!-- 发布频率 -->
+      <state_rate_hz>100.0</state_rate_hz>
+
+      <!-- 开机时在"上限"内均匀随机出一组 bias 与 sigma (换 seed 就换一组) -->
+      <gyro_bias_max>0.01</gyro_bias_max>       <!-- rad/s -->
+      <gyro_sigma_max>0.005</gyro_sigma_max>    <!-- rad/s -->
+      <accel_bias_max>0.05</accel_bias_max>     <!-- m/s^2 -->
+      <accel_sigma_max>0.05</accel_sigma_max>   <!-- m/s^2 -->
+      <wheel_sigma_max>0.002</wheel_sigma_max>  <!-- m/s, 编码器不加 bias -->
+
+      <seed>42</seed>
+
+    </plugin>
+  </gazebo>
+
+</robot>

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Gazebo Classic 驱动插件: /cmd_vel -> 左右轮角速度 -->
+  <!-- 轮距 L 使用 0.15 m, 与 MCU 固件 wheel_track、mcu_main_control 的 wheel_track 一致 -->
+  <gazebo>
+    <plugin name="diff_car_sim_cmd_vel_drive" filename="libdiff_car_sim_cmd_vel_drive.so">
+      <wheel_radius>${wheel_radius}</wheel_radius>
+      <wheel_separation>0.15</wheel_separation>
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+    </plugin>
+  </gazebo>
+
+</robot>

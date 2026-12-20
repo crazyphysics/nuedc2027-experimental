@@ -3,7 +3,8 @@
 nuedc 上位机（`pc/`）ROS 2 工作空间变更日志，按功能包记录从初始搭建到当前的全部迭代。
 
 日期格式：`YYYY-MM-DD`。包列表：`mcu_msgs`、`mcu_serial_bridge`、`mcu_status_gui`、
-`mcu_visualization`、`mcu_main_control`，以及 `shared/` 侧的协议与控制模块更新。
+`mcu_visualization`、`mcu_main_control`、`diff_car_sim`、`robot_bringup`，
+以及 `shared/` 侧的协议与控制模块更新。
 
 ---
 
@@ -36,6 +37,51 @@ nuedc 上位机（`pc/`）ROS 2 工作空间变更日志，按功能包记录从
 - 发布 `/mcu/path` 历史轨迹（`path_publish_period`、`path_max_poses`）供 RViz 显示。
 - 提供 `config/mcu_main_control.yaml`、`launch/mcu_main_control.launch.py`、README。
 
+### diff_car_sim（新增）
+
+Gazebo Classic 差速小车仿真包（从 `diff_car_control_ws/diff_car_sim` 移植，模型复用
+`mcu_visualization/urdf`，插件输出改为现有上位机的 `/mcu_state`）。
+
+- `cmd_vel_drive.cpp`（Gazebo 模型插件）：订阅 `/cmd_vel`（只用 `linear.x`、
+  `angular.z`），`std::atomic` 跨线程传目标，物理线程 `ConnectWorldUpdateBegin`
+  回调里按差速逆运动学 `Joint::SetVelocity` 驱动左右轮；`Reset()` 清零指令。
+  轮距 `L = 0.15 m`（与 MCU `wheel_track`、`mcu_main_control` 一致），轮半径 0.03 m。
+- `sensor_publisher.cpp`（Gazebo 模型插件）：模拟下位机遥测，直接发布 `/mcu_state`
+  （`mcu_msgs/McuState`，默认 100 Hz）：`online=true`、左右轮线速度、六轴 IMU
+  （开机按 `seed` 随机固定 bias + 高斯噪声，参数同原版：gyro/accel/wheel 的
+  bias_max/sigma_max）、外设位 IMU/USB串口/左右电机正常、电量 100。
+- 复用模型侧新增：`mcu_visualization/urdf/sim_drive_plugin.xacro`、
+  `sim_sensor_plugin.xacro`，`mcu_robot.urdf.xacro` 加插件 include、轮子接触参数、
+  万向球零摩擦与 `imu_joint` 的 `<preserveFixedJoint>true</preserveFixedJoint>`
+  （RViz 忽略 `<gazebo>` 标签，模型仍为单一来源）。
+- 世界与时钟：`world/diff_car_sim.world`（地面+阳光）、
+  `config/gazebo_clock.yaml`（`/clock` 200 Hz）。
+- `launch/diff_car_sim.launch.py`：Gazebo + `robot_state_publisher` + `spawn_entity.py`
+  （实体名 `diff_car`，`gui:=true/false`）；`launch/sim_stack.launch.py` 为纯仿真
+  联调入口（一键启 sim + 主控 + 可视化 + 状态 GUI，参数来自 `config/sim_stack.yaml`）。
+
+### robot_bringup（新增）
+
+整车总启动包：按 `config/bringup.yaml` 选择仿真或真机模式，一条命令启动全部节点，
+终端无需传参。
+
+- `mode: sim`：Gazebo（world + 200Hz clock + spawn）+ `robot_state_publisher` +
+  `mcu_main_control` + `mcu_viz_node` + `rviz2` + `mcu_status_gui`，全部
+  `use_sim_time=true`，不启动串口桥接。
+- `mode: real`：`robot_state_publisher` + `mcu_serial_bridge` + `mcu_main_control`
+  + `mcu_viz_node` + `rviz2` + `mcu_status_gui`，全部 `use_sim_time=false`，不启动 Gazebo。
+- 界面开关：`use_rviz`、`use_status_gui`、`gazebo_gui` 均在 `bringup.yaml` 配置。
+- 参数覆盖（ROS 参数从左到右后者覆盖前者，仅覆盖列出的键）：
+  - `mcu_main_control`：`use_sim_time` 总按模式覆盖；`publish_cmd_vel`、
+    `target_speed`、`path_file` 仅当 `sim`/`real` 段显式写出时覆盖；其余参数始终来自
+    `mcu_main_control.yaml`；
+  - `mcu_serial_bridge`（仅 real）：`use_sim_time` 总是覆盖，`port` 仅当 `real.port`
+    写出时覆盖，其余来自 `mcu_serial_bridge.yaml`；
+  - 其它节点仅覆盖 `use_sim_time`。
+- 默认值：sim 模式 `publish_cmd_vel: true`（主控自动输出）；real 模式
+  `publish_cmd_vel: false`（GUI 手动遥控优先）。
+- 提供 README 说明覆盖行为与注意事项（模式切换需重启、勿与子包独立 launch 同启等）。
+
 ### mcu_visualization（新增 → 职责拆分）
 
 下位机状态 RViz 可视化包。
@@ -52,6 +98,9 @@ nuedc 上位机（`pc/`）ROS 2 工作空间变更日志，按功能包记录从
   RViz 跳动；现已移除其定位/odom/TF/轨迹发布（`odom_estimator` 删除），
   `/mcu/odom`、TF、`/mcu/path` 由 `mcu_main_control` 唯一发布。
 - 修复：模型旋转中心原本在底盘几何中心，已把 URDF 原点改到轮轴中点。
+- 模型新增 Gazebo 仿真适配：`sim_drive_plugin.xacro` / `sim_sensor_plugin.xacro`、
+  轮子接触参数、万向球零摩擦、`imu_joint` preserveFixedJoint，供 `diff_car_sim` 复用同一份模型。
+- RViz 预设配置更新（用户实测调整后的显示布局/TF/Path/Markers 配置）。
 
 ### shared（更新）
 

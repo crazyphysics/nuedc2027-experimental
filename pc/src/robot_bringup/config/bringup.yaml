@@ -1,0 +1,35 @@
+# 整车启动总配置 (由 robot_bringup/launch/bringup.launch.py 读取)
+#
+# 只放"启动级"开关和按模式覆盖的少量常用参数;
+# 算法参数本体仍由各功能包自己的 yaml 维护:
+#   mcu_main_control/config/mcu_main_control.yaml   (KF / 执行器 / 路径等)
+#   mcu_serial_bridge/config/mcu_serial_bridge.yaml (串口波特率等)
+#   mcu_visualization/config/mcu_visualization.yaml (轮半径 / 箭头比例)
+#
+# 修改本文件后需重新执行 ros2 launch 才生效。
+bringup:
+  # 运行模式: sim = Gazebo 仿真 (use_sim_time=true, 不启串口桥接)
+  #           real = 真机 (use_sim_time=false, 启 mcu_serial_bridge)
+  mode: sim
+
+  # 可选界面开关
+  use_rviz: true          # 是否启动 rviz2
+  use_status_gui: true    # 是否启动 mcu_status_gui 状态 GUI
+  gazebo_gui: true        # sim 模式下是否启动 gzclient (false = 无界面)
+
+  # sim / real 模式下的参数覆盖 (仅覆盖 mcu_main_control / mcu_serial_bridge,
+  # 其它键仍使用各包自身 yaml; 键名与对应节点参数名一致)
+  sim:
+    # 仿真默认由主控输出 /cmd_vel; 想用 GUI 手动遥控时改 false 并在 GUI 开启开关
+    publish_cmd_vel: true
+    # 可选: 覆盖 mcu_main_control 的常用参数
+    # target_speed: 0.3
+    # path_file: /home/lyh/nuedc/pc/src/mcu_visualization/... (绝对路径 .path)
+  real:
+    # 真机默认让 GUI 手动遥控 (主控仅做定位/滤波); 想自动控制改 true
+    publish_cmd_vel: false
+    # 可选: 覆盖 mcu_serial_bridge 的串口设备 (默认用其 yaml 里的配置)
+    # port: /dev/ttyUSB0
+    # 可选: 覆盖 mcu_main_control 的常用参数
+    # target_speed: 0.0
+    # path_file: ""
